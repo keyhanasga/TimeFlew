@@ -1,0 +1,256 @@
+import SwiftUI
+import SwiftData
+
+/// The full history sheet.
+struct HistorySheet: View {
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+
+    @Query(sort: \TimeEntry.start, order: .reverse) private var entries: [TimeEntry]
+    @State private var editing: TimeEntry?
+
+    let onRestart: (LogCategory) -> Void
+
+    var body: some View {
+        NavigationStack {
+            HistoryList(
+                entries: entries.filter { !$0.isRunning },
+                onEdit: { editing = $0 },
+                onRestart: { category in
+                    dismiss()
+                    onRestart(category)
+                },
+                onDelete: { entry in
+                    withAnimation { TimeLog.delete(entry, in: context) }
+                }
+            )
+            .navigationTitle("History")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done", systemImage: "chevron.down") { dismiss() }
+                }
+            }
+        }
+        .sheet(item: $editing) { EntryEditorView(entry: $0) }
+    }
+}
+
+/// A thin stacked bar showing how a set of entries splits across categories.
+struct DayBar: View {
+    let entries: [TimeEntry]
+    var now: Date = .now
+
+    private var segments: [(hue: Double, duration: TimeInterval)] {
+        var totals: [Double: TimeInterval] = [:]
+        for entry in entries {
+            totals[entry.category?.hue ?? 0, default: 0] += entry.duration(at: now)
+        }
+        return totals.map { (hue: $0.key, duration: $0.value) }.sorted { $0.duration > $1.duration }
+    }
+
+    var body: some View {
+        let segments = segments
+        let total = max(1, segments.reduce(0) { $0 + $1.duration })
+        GeometryReader { proxy in
+            let spacing: CGFloat = 3
+            let usable = proxy.size.width - spacing * CGFloat(max(0, segments.count - 1))
+            HStack(spacing: spacing) {
+                ForEach(segments, id: \.hue) { segment in
+                    Capsule()
+                        .fill(Color(categoryHue: segment.hue))
+                        .frame(width: max(4, usable * segment.duration / total))
+                }
+            }
+        }
+        .frame(height: 8)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Finished entries grouped by day, newest first, with a total per day.
+struct HistoryList: View {
+    let entries: [TimeEntry]
+    let onEdit: (TimeEntry) -> Void
+    let onRestart: (LogCategory) -> Void
+    let onDelete: (TimeEntry) -> Void
+
+    /// Merged runs the user has expanded to see their individual parts.
+    @State private var expanded: Set<PersistentIdentifier> = []
+
+    private struct Day: Identifiable {
+        let date: Date
+        let entries: [TimeEntry]
+        var id: Date { date }
+        var total: TimeInterval { entries.reduce(0) { $0 + $1.duration() } }
+    }
+
+    private var days: [Day] {
+        let calendar = Calendar.current
+        let grouped = Dictionary(grouping: entries) { calendar.startOfDay(for: $0.start) }
+        return grouped
+            .map { Day(date: $0.key, entries: $0.value.sorted { $0.start > $1.start }) }
+            .sorted { $0.date > $1.date }
+    }
+
+    var body: some View {
+        List {
+            ForEach(days) { day in
+                Section {
+                    ForEach(LogRun.group(day.entries)) { run in
+                        runRow(run)
+                            .listRowBackground(Theme.card)
+                        if run.isMerged && expanded.contains(run.id) {
+                            ForEach(run.entries.reversed()) { entry in
+                                partRow(entry)
+                                    .listRowBackground(Theme.card)
+                            }
+                        }
+                    }
+                } header: {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(dayTitle(day.date))
+                            Spacer()
+                            Text(day.total.shortDuration)
+                                .monospacedDigit()
+                        }
+                        .font(Theme.rounded(.title3, weight: .heavy))
+                        .foregroundStyle(Theme.ink)
+                        DayBar(entries: day.entries)
+                    }
+                    .textCase(nil)
+                    .padding(.bottom, 6)
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Theme.background)
+        .overlay {
+            if entries.isEmpty {
+                ContentUnavailableView(
+                    "Nothing Logged Yet",
+                    systemImage: "clock",
+                    description: Text("Pick something on the main screen to start.")
+                )
+            }
+        }
+    }
+
+    /// One row per run. A single entry opens the editor; a merged run expands to show its parts.
+    private func runRow(_ run: LogRun) -> some View {
+        let notes = run.entries.map(\.note).filter { !$0.isEmpty }.joined(separator: " · ")
+        return Button {
+            if run.isMerged {
+                withAnimation(.snappy) {
+                    if expanded.contains(run.id) { expanded.remove(run.id) } else { expanded.insert(run.id) }
+                }
+            } else {
+                onEdit(run.latest)
+            }
+        } label: {
+            HStack(spacing: 14) {
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(run.category?.color ?? .gray)
+                    .frame(width: 6, height: 38)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(run.category?.name ?? "Untitled")
+                        .font(Theme.rounded(.headline, weight: .bold))
+                        .foregroundStyle(Theme.ink)
+                    HStack(spacing: 6) {
+                        Text(timeRange(start: run.start, end: run.end))
+                        if run.isMerged {
+                            Text("· \(run.entries.count) parts")
+                            Image(systemName: "chevron.down")
+                                .rotationEffect(.degrees(expanded.contains(run.id) ? 180 : 0))
+                        }
+                    }
+                    .font(Theme.rounded(.caption, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    if !notes.isEmpty {
+                        Text(notes)
+                            .font(Theme.rounded(.caption, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+                }
+                Spacer()
+                Text(run.duration().shortDuration)
+                    .font(Theme.rounded(.headline, weight: .heavy))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.ink)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .swipeActions(edge: .trailing) {
+            Button("Delete", systemImage: "trash", role: .destructive) {
+                run.entries.forEach(onDelete)
+            }
+        }
+        .swipeActions(edge: .leading) {
+            if let category = run.category {
+                Button("Start", systemImage: "play.fill") {
+                    onRestart(category)
+                }
+                .tint(category.color)
+            }
+        }
+        .contextMenu {
+            if let category = run.category {
+                Button("Start “\(category.name)” Again", systemImage: "play.fill") {
+                    onRestart(category)
+                }
+            }
+            Button("Delete", systemImage: "trash", role: .destructive) {
+                run.entries.forEach(onDelete)
+            }
+        }
+    }
+
+    /// An indented row for one part of an expanded merged run.
+    private func partRow(_ entry: TimeEntry) -> some View {
+        Button {
+            onEdit(entry)
+        } label: {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(timeRange(start: entry.start, end: entry.end))
+                        .font(Theme.rounded(.subheadline, weight: .semibold))
+                        .foregroundStyle(Theme.ink)
+                    if !entry.note.isEmpty {
+                        Text(entry.note)
+                            .font(Theme.rounded(.caption, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+                }
+                Spacer()
+                Text(entry.duration().shortDuration)
+                    .font(Theme.rounded(.subheadline, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.leading, 20)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .swipeActions(edge: .trailing) {
+            Button("Delete", systemImage: "trash", role: .destructive) {
+                onDelete(entry)
+            }
+        }
+    }
+
+    private func timeRange(start: Date, end: Date?) -> String {
+        let startText = start.formatted(date: .omitted, time: .shortened)
+        guard let end else { return startText }
+        return "\(startText) – \(end.formatted(date: .omitted, time: .shortened))"
+    }
+
+    private func dayTitle(_ date: Date) -> String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return String(localized: "Today") }
+        if calendar.isDateInYesterday(date) { return String(localized: "Yesterday") }
+        return date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
+    }
+}
