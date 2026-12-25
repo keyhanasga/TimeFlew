@@ -5,6 +5,8 @@ import SwiftData
 struct TimeLoggerApp: App {
     init() {
         #if DEBUG
+        // Keeps the iCloud development schema in step with the models (before the container exists).
+        CloudSchema.initialize()
         if ScreenshotSeed.isRequested {
             ScreenshotSeed.run(in: AppStore.container.mainContext)
         }

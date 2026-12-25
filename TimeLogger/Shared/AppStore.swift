@@ -7,16 +7,18 @@ import SwiftData
 enum AppStore {
     static let appGroup = "group.net.keyhana.TimeLogger"
 
+    static let schema = Schema([LogCategory.self, TimeEntry.self])
+
+    static let configuration = ModelConfiguration(
+        schema: schema,
+        groupContainer: .identifier(appGroup),
+        cloudKitDatabase: .automatic
+    )
+
     static let container: ModelContainer = {
         moveStoreIntoAppGroupIfNeeded()
-        let schema = Schema([LogCategory.self, TimeEntry.self])
-        let config = ModelConfiguration(
-            schema: schema,
-            groupContainer: .identifier(appGroup),
-            cloudKitDatabase: .automatic
-        )
         do {
-            return try ModelContainer(for: schema, configurations: config)
+            return try ModelContainer(for: schema, configurations: configuration)
         } catch {
             fatalError("Failed to create model container: \(error)")
         }
