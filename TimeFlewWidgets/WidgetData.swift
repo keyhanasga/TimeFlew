@@ -97,7 +97,7 @@ extension WidgetSnapshot {
     }
 
     /// Made-up data for the widget gallery and previews.
-    static let sampleRunning = WidgetSnapshot(
+    nonisolated static let sampleRunning = WidgetSnapshot(
         running: Running(name: "Coffee", emoji: "☕️", hue: 1.0 / 12, start: .now.addingTimeInterval(-1_200)),
         finished: [0: 8_400, 7.0 / 12: 2_700, 4.0 / 12: 1_800],
         pills: [
@@ -110,7 +110,7 @@ extension WidgetSnapshot {
         ]
     )
 
-    static let sampleIdle = WidgetSnapshot(
+    nonisolated static let sampleIdle = WidgetSnapshot(
         running: nil,
         finished: sampleRunning.finished,
         pills: [Pill(name: "Coffee", emoji: "☕️", hue: 1.0 / 12)] + sampleRunning.pills.prefix(5)
