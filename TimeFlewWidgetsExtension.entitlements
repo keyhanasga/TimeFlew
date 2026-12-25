@@ -4,7 +4,7 @@
 <dict>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.com.keyhanasghari.TimeLogger</string>
+		<string>group.net.keyhana.TimeLogger</string>
 	</array>
 </dict>
 </plist>

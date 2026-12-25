@@ -367,7 +367,7 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 27.3;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.keyhanasghari.TimeLogger.TimeFlewWidgets;
+				PRODUCT_BUNDLE_IDENTIFIER = net.keyhana.TimeLogger.TimeFlewWidgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
 				SDKROOT = iphoneos;
@@ -410,7 +410,7 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 27.3;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.keyhanasghari.TimeLogger.TimeFlewWidgets;
+				PRODUCT_BUNDLE_IDENTIFIER = net.keyhana.TimeLogger.TimeFlewWidgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
 				SDKROOT = iphoneos;
@@ -575,7 +575,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.keyhanasghari.TimeLogger;
+				PRODUCT_BUNDLE_IDENTIFIER = net.keyhana.TimeLogger;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -613,7 +613,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.keyhanasghari.TimeLogger;
+				PRODUCT_BUNDLE_IDENTIFIER = net.keyhana.TimeLogger;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -636,7 +636,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.keyhanasghari.TimeLoggerTests;
+				PRODUCT_BUNDLE_IDENTIFIER = net.keyhana.TimeLoggerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -658,7 +658,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.keyhanasghari.TimeLoggerTests;
+				PRODUCT_BUNDLE_IDENTIFIER = net.keyhana.TimeLoggerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;

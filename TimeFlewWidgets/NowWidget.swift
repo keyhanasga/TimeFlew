@@ -45,8 +45,11 @@ struct NowWidgetView: View {
                 } else {
                     TodaySummary(snapshot: snapshot, date: entry.date, showsIdleNote: true)
                 }
-                PillColumn(pills: Array(snapshot.pills.prefix(3)))
-                    .frame(width: 128)
+                // With nothing to suggest, the card or summary takes the full width.
+                if !snapshot.pills.isEmpty {
+                    PillColumn(pills: Array(snapshot.pills.prefix(3)))
+                        .frame(width: 128)
+                }
             }
         default:
             VStack(alignment: .leading, spacing: 14) {
@@ -266,14 +269,10 @@ private struct PillColumn: View {
     let pills: [WidgetSnapshot.Pill]
 
     var body: some View {
-        if pills.isEmpty {
-            NoPillsHint()
-        } else {
-            VStack(spacing: 8) {
-                ForEach(pills) { StartPill(pill: $0, fillsWidth: true) }
-            }
-            .frame(maxHeight: .infinity)
+        VStack(spacing: 8) {
+            ForEach(pills) { StartPill(pill: $0, fillsWidth: true) }
         }
+        .frame(maxHeight: .infinity)
     }
 }
 
@@ -282,24 +281,10 @@ private struct PillFlow: View {
     let pills: [WidgetSnapshot.Pill]
 
     var body: some View {
-        if pills.isEmpty {
-            NoPillsHint()
-        } else {
-            FlowLayout(spacing: 8) {
-                ForEach(pills) { StartPill(pill: $0) }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        FlowLayout(spacing: 8) {
+            ForEach(pills) { StartPill(pill: $0) }
         }
-    }
-}
-
-/// Before anything has been logged there's nothing to suggest yet.
-private struct NoPillsHint: View {
-    var body: some View {
-        Text("Start something in the app and it shows up here.")
-            .font(.system(size: 12, weight: .semibold, design: .rounded))
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
     }
 }
 

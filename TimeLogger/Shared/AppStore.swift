@@ -5,7 +5,7 @@ import SwiftData
 /// The app syncs it with iCloud; the widget extension has no iCloud entitlement, so
 /// it reads and writes the same file locally and the app syncs those changes later.
 enum AppStore {
-    static let appGroup = "group.com.keyhanasghari.TimeLogger"
+    static let appGroup = "group.net.keyhana.TimeLogger"
 
     static let container: ModelContainer = {
         moveStoreIntoAppGroupIfNeeded()
