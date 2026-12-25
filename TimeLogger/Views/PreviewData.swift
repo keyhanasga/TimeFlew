@@ -28,6 +28,8 @@ enum PreviewData {
                 context.insert(TimeEntry(category: work, start: now.addingTimeInterval(-3 * 3600), end: now.addingTimeInterval(-2400)))
             }
             if withRunningTimer, let coffee = TimeLog.category(named: "Coffee", in: context) {
+                // Preset, so the card shows an emoji even where the on-device model isn't available.
+                coffee.emoji = "☕️"
                 context.insert(TimeEntry(category: coffee, start: now.addingTimeInterval(-1200), note: "With Sam"))
             }
             return container

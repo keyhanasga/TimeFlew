@@ -26,8 +26,11 @@ struct HistorySheet: View {
             )
             .navigationTitle("History")
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+                // A plain trailing item: `.confirmationAction` would make it a prominent
+                // button tinted with the default (blue) accent color.
+                ToolbarItem(placement: .topBarTrailing) {
                     Button("Done", systemImage: "chevron.down") { dismiss() }
+                        .tint(Theme.ink)
                 }
             }
         }
@@ -73,6 +76,11 @@ struct HistoryList: View {
     let onEdit: (TimeEntry) -> Void
     let onRestart: (LogCategory) -> Void
     let onDelete: (TimeEntry) -> Void
+    /// Whether each day gets a title, total and bar (off when something else already shows them).
+    var showsDayHeaders = true
+    /// The just-stopped entry that can still be resumed, if any.
+    var resumableID: PersistentIdentifier? = nil
+    var onResume: (TimeEntry) -> Void = { _ in }
 
     /// Merged runs the user has expanded to see their individual parts.
     @State private var expanded: Set<PersistentIdentifier> = []
@@ -107,24 +115,13 @@ struct HistoryList: View {
                         }
                     }
                 } header: {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(dayTitle(day.date))
-                            Spacer()
-                            Text(day.total.shortDuration)
-                                .monospacedDigit()
-                        }
-                        .font(Theme.rounded(.title3, weight: .heavy))
-                        .foregroundStyle(Theme.ink)
-                        DayBar(entries: day.entries)
-                    }
-                    .textCase(nil)
-                    .padding(.bottom, 6)
+                    if showsDayHeaders { dayHeader(day) }
                 }
             }
         }
         .scrollContentBackground(.hidden)
         .background(Theme.background)
+        .animation(.spring(response: 0.35, dampingFraction: 0.7), value: resumableID)
         .overlay {
             if entries.isEmpty {
                 ContentUnavailableView(
@@ -136,52 +133,46 @@ struct HistoryList: View {
         }
     }
 
+    private func dayHeader(_ day: Day) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(dayTitle(day.date))
+                Spacer()
+                Text(day.total.shortDuration)
+                    .monospacedDigit()
+            }
+            .font(Theme.rounded(.title3, weight: .heavy))
+            .foregroundStyle(Theme.ink)
+            DayBar(entries: day.entries)
+        }
+        .textCase(nil)
+        .padding(.bottom, 6)
+    }
+
     /// One row per run. A single entry opens the editor; a merged run expands to show its parts.
     private func runRow(_ run: LogRun) -> some View {
-        let notes = run.entries.map(\.note).filter { !$0.isEmpty }.joined(separator: " · ")
-        return Button {
-            if run.isMerged {
-                withAnimation(.snappy) {
-                    if expanded.contains(run.id) { expanded.remove(run.id) } else { expanded.insert(run.id) }
-                }
-            } else {
-                onEdit(run.latest)
-            }
-        } label: {
-            HStack(spacing: 14) {
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(run.category?.color ?? .gray)
-                    .frame(width: 6, height: 38)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(run.category?.name ?? "Untitled")
-                        .font(Theme.rounded(.headline, weight: .bold))
-                        .foregroundStyle(Theme.ink)
-                    HStack(spacing: 6) {
-                        Text(timeRange(start: run.start, end: run.end))
-                        if run.isMerged {
-                            Text("· \(run.entries.count) parts")
-                            Image(systemName: "chevron.down")
-                                .rotationEffect(.degrees(expanded.contains(run.id) ? 180 : 0))
-                        }
+        HStack(spacing: 10) {
+            runButton(run)
+
+            // Right after stopping, a small Resume button appears for a few seconds.
+            if run.latest.persistentModelID == resumableID {
+                Button { onResume(run.latest) } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 9, weight: .black))
+                        Text("Resume")
                     }
-                    .font(Theme.rounded(.caption, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    if !notes.isEmpty {
-                        Text(notes)
-                            .font(Theme.rounded(.caption, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                    }
+                    .font(Theme.rounded(.caption, weight: .heavy))
+                    .foregroundStyle(Theme.onInk)
+                    .padding(.horizontal, 9)
+                    .frame(height: 26)
+                    .background(Theme.ink, in: .capsule)
                 }
-                Spacer()
-                Text(run.duration().shortDuration)
-                    .font(Theme.rounded(.headline, weight: .heavy))
-                    .monospacedDigit()
-                    .foregroundStyle(Theme.ink)
+                .buttonStyle(BouncyButtonStyle())
+                .accessibilityLabel("Resume \(run.category?.name ?? "")")
+                .transition(.scale(scale: 0.5, anchor: .trailing).combined(with: .opacity))
             }
-            .contentShape(.rect)
         }
-        .buttonStyle(.plain)
         .swipeActions(edge: .trailing) {
             Button("Delete", systemImage: "trash", role: .destructive) {
                 run.entries.forEach(onDelete)
@@ -205,6 +196,56 @@ struct HistoryList: View {
                 run.entries.forEach(onDelete)
             }
         }
+    }
+
+    private func runButton(_ run: LogRun) -> some View {
+        let notes = run.entries.map(\.note).filter { !$0.isEmpty }.joined(separator: " · ")
+        return Button {
+            if run.isMerged {
+                withAnimation(.snappy) {
+                    if expanded.contains(run.id) { expanded.remove(run.id) } else { expanded.insert(run.id) }
+                }
+            } else {
+                onEdit(run.latest)
+            }
+        } label: {
+            HStack(spacing: 14) {
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(run.category?.color ?? .gray)
+                    .frame(width: 6, height: 38)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(run.category?.displayName ?? "Untitled")
+                        .font(Theme.rounded(.headline, weight: .bold))
+                        .foregroundStyle(Theme.ink)
+                    HStack(spacing: 6) {
+                        Text(timeRange(start: run.start, end: run.end))
+                        if run.isMerged {
+                            Text("· \(run.entries.count) parts")
+                            Image(systemName: "chevron.down")
+                                .rotationEffect(.degrees(expanded.contains(run.id) ? 180 : 0))
+                        }
+                    }
+                    .font(Theme.rounded(.caption, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    if !notes.isEmpty {
+                        Text(notes)
+                            .font(Theme.rounded(.caption, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+                }
+                Spacer()
+                Text(run.duration().shortDuration)
+                    .font(Theme.rounded(.headline, weight: .heavy))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.ink)
+                    .fixedSize()
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
     }
 
     /// An indented row for one part of an expanded merged run.

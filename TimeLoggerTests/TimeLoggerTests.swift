@@ -165,3 +165,19 @@ struct TimeLogTests {
         #expect(names == ["Work"])
     }
 }
+
+struct CategoryEmojiTests {
+    @Test func keepsOnlyASingleLeadingEmoji() {
+        #expect(CategoryEmoji.validated("📚") == "📚")
+        #expect(CategoryEmoji.validated(" 🏋️ ") == "🏋️")
+        #expect(CategoryEmoji.validated("🏋️‍♂️ gym") == "🏋️‍♂️")
+        #expect(CategoryEmoji.validated("1️⃣") == "1️⃣")
+    }
+
+    @Test func rejectsTextDigitsAndEmptyAnswers() {
+        #expect(CategoryEmoji.validated("") == nil)
+        #expect(CategoryEmoji.validated("Gym") == nil)
+        #expect(CategoryEmoji.validated("7") == nil)
+        #expect(CategoryEmoji.validated("#") == nil)
+    }
+}

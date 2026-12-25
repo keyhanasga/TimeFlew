@@ -7,6 +7,8 @@ struct TodayHeader: View {
     /// Today's entries, including the running one (it counts toward the total).
     let entries: [TimeEntry]
     let showsStrip: Bool
+    /// Off when the History button lives elsewhere (e.g. atop the side pane on wide screens).
+    var showsHistoryButton = true
     /// The just-stopped entry that can still be resumed with a tap, if any.
     let resumableID: PersistentIdentifier?
     let onOpenHistory: () -> Void
@@ -36,20 +38,12 @@ struct TodayHeader: View {
                     .accessibilityElement(children: .combine)
                 }
                 Spacer()
-                Button(action: onOpenHistory) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "calendar")
-                        Text("History")
-                    }
-                    .font(Theme.rounded(.subheadline, weight: .heavy))
-                    .foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 14)
-                    .frame(height: 40)
-                    .background(Theme.card, in: .capsule)
-                    .shadow(color: .black.opacity(0.05), radius: 8, y: 3)
+                if showsHistoryButton {
+                    HistoryButton(action: onOpenHistory)
                 }
-                .buttonStyle(BouncyButtonStyle())
             }
+            // Keeps the row's height steady whether or not the button is shown.
+            .frame(minHeight: HistoryButton.height)
             .padding(.horizontal, 20)
 
             if showsStrip {
@@ -96,7 +90,7 @@ struct TodayHeader: View {
                     Circle()
                         .fill(run.category?.color ?? .gray)
                         .frame(width: 9, height: 9)
-                    Text(name)
+                    Text(run.category?.displayName ?? name)
                         .foregroundStyle(Theme.ink)
                         .lineLimit(1)
                     Text(duration)
@@ -131,6 +125,28 @@ struct TodayHeader: View {
         .padding(.trailing, resumable ? 5 : 12)
         .frame(height: 36)
         .background(Theme.card, in: .capsule)
+    }
+}
+
+/// The capsule button that opens the full history.
+struct HistoryButton: View {
+    static let height: CGFloat = 40
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: "calendar")
+                Text("History")
+            }
+            .font(Theme.rounded(.subheadline, weight: .heavy))
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 14)
+            .frame(height: Self.height)
+            .background(Theme.card, in: .capsule)
+            .shadow(color: .black.opacity(0.05), radius: 8, y: 3)
+        }
+        .buttonStyle(BouncyButtonStyle())
     }
 }
 

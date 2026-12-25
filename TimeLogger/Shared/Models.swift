@@ -12,6 +12,9 @@ final class LogCategory {
     var name: String = ""
     /// Hue in `0..<1`. Stored as a plain number so any platform can render it.
     var hue: Double = 0
+    /// A single emoji picked by the on-device model; empty when none was picked
+    /// (e.g. on devices without Apple Intelligence).
+    var emoji: String = ""
     var createdAt: Date = Date.now
 
     @Relationship(deleteRule: .cascade, inverse: \TimeEntry.category)
@@ -21,6 +24,12 @@ final class LogCategory {
         self.name = name
         self.hue = hue
         self.createdAt = .now
+    }
+
+    /// The name as shown on screen: "🏋️ Gym", or just "Gym" without an emoji.
+    /// Use `name` for matching, editing and accessibility labels.
+    var displayName: String {
+        emoji.isEmpty ? name : "\(emoji) \(name)"
     }
 }
 

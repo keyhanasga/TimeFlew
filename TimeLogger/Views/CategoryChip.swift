@@ -6,12 +6,14 @@ struct CategoryPill: View {
 
     let name: String
     let hue: Double
+    /// Shown before the name when there is one; VoiceOver reads only the name.
+    var emoji: String = ""
     var size: Size = .regular
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Text(name)
+            Text(emoji.isEmpty ? name : "\(emoji) \(name)")
                 .lineLimit(1)
                 .font(Theme.rounded(size == .regular ? .body : .subheadline, weight: .bold))
                 .foregroundStyle(Color(textOnCategoryHue: hue))
@@ -21,6 +23,7 @@ struct CategoryPill: View {
                 .contentShape(.capsule)
         }
         .buttonStyle(BouncyButtonStyle())
+        .accessibilityLabel(name)
     }
 }
 
@@ -33,7 +36,7 @@ struct SuggestionRow: View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
                 ForEach(suggestions) { category in
-                    CategoryPill(name: category.name, hue: category.hue, size: .small) {
+                    CategoryPill(name: category.name, hue: category.hue, emoji: category.emoji, size: .small) {
                         onPick(category)
                     }
                 }

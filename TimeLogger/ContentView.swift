@@ -12,6 +12,15 @@ struct ContentView: View {
     @State private var showHistory = false
     /// The entry that was just stopped and can be resumed from its chip for a few seconds.
     @State private var resumable: TimeEntry?
+    /// The current top safe-area inset; it changes with the display and orientation.
+    @State private var topInset: CGFloat = 0
+    /// The current width of the screen or window; it changes when folding, rotating or resizing.
+    @State private var width: CGFloat = 0
+    /// The hinge area while iPhone Duo is partly folded; nil when flat or closed.
+    /// Taller than wide when folded like a book, wider than tall when folded like a laptop.
+    @State private var fold: CGRect?
+    /// Height of the Today header, so the side pane can line up with the main column.
+    @State private var headerHeight: CGFloat = HistoryButton.height
     @FocusState private var fieldFocused: Bool
     @Namespace private var heroNamespace
 
@@ -47,37 +56,66 @@ struct ContentView: View {
         entries.filter { Calendar.current.isDateInToday($0.start) }
     }
 
+    /// Wide spaces (e.g. iPhone Duo unfolded) get a second pane listing today's entries.
+    private var isWide: Bool { Self.isWide(width) }
+
+    private static func isWide(_ width: CGFloat) -> Bool { width >= 600 }
+
+    /// Space above the header. Some screens (e.g. iPhone Duo's outer display, camera on
+    /// the side) have almost no top safe area, so keep a minimum distance from the edge.
+    private var topPadding: CGFloat { max(8, 28 - topInset) }
+
+    /// True while a fold runs across the screen (iPhone Duo partly open in portrait,
+    /// like a laptop): the card becomes a desk clock above the fold, everything else below.
+    private var isLaptop: Bool {
+        guard isWide, let fold else { return false }
+        return fold.width >= fold.height
+    }
+
+    /// The list of today's entries gets its own pane on wide screens, except in laptop mode.
+    private var showsSidePane: Bool { isWide && !isLaptop }
+
     var body: some View {
-        VStack(spacing: 0) {
-            TodayHeader(
-                entries: todayEntries,
-                showsStrip: !fieldFocused,
-                resumableID: resumable?.persistentModelID,
-                onOpenHistory: { showHistory = true },
-                onSelect: { editing = $0 },
-                onResume: resume
-            )
-            .padding(.top, 8)
-
-            HeroView(running: running, namespace: heroNamespace, onStop: stop)
-                .padding(.horizontal, 14)
-                .padding(.top, 14)
-                .frame(minHeight: 180, maxHeight: 390)
-
-            Spacer(minLength: 0)
-
-            VStack(alignment: .leading, spacing: 14) {
-                pills
-                inputRow
+        // The main column keeps its identity when the side pane comes and goes.
+        HStack(spacing: 0) {
+            if showsSidePane {
+                todayPane
+                    // Folded like a book, each pane fills its side of the fold (50/50);
+                    // otherwise the list takes a narrower column.
+                    .frame(width: fold?.minX ?? min(440, width * 0.42))
+                    .transition(.move(edge: .leading).combined(with: .opacity))
+                if let fold {
+                    // Keep everything out of the hinge.
+                    Color.clear.frame(width: fold.width)
+                }
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 18)
-            .padding(.bottom, 12)
+            mainColumn
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topInset = $0 }
+        .onGeometryChange(for: CGRect?.self) { proxy in
+            // The fold of iPhone Duo while it's partly open. Earlier systems have no foldables.
+            guard #available(iOS 27.1, *) else { return nil }
+            return proxy.reservedRegions(kind: .division).first?.frame
+        } action: { newFold in
+            withAnimation(.snappy) { fold = newFold }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { newWidth in
+            // Animate only real switches (e.g. unfolding), not the first measurement at launch.
+            let switches = width > 0 && Self.isWide(newWidth) != isWide
+            if switches {
+                withAnimation(.snappy) { width = newWidth }
+            } else {
+                width = newWidth
+            }
         }
         .background(Theme.background.ignoresSafeArea())
         .fontDesign(.rounded)
         .animation(.snappy, value: fieldFocused)
         .task { TimeLog.capitalizeExistingNames(in: context) }
+        .task(id: categories.filter(\.emoji.isEmpty).map(\.persistentModelID)) {
+            // New activities get an emoji from the on-device model, where there is one.
+            await CategoryEmoji.assignMissing(to: categories)
+        }
         .task(id: resumable?.persistentModelID) {
             // The resume option quietly goes away after a few seconds.
             guard resumable != nil else { return }
@@ -95,12 +133,91 @@ struct ContentView: View {
         .sensoryFeedback(.stop, trigger: running?.persistentModelID) { _, new in new == nil }
     }
 
+    // MARK: - Today pane
+
+    /// Today's finished entries, always visible next to the main column on wide screens.
+    private var todayPane: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HistoryButton { showHistory = true }
+                .frame(height: headerHeight)
+                .padding(.horizontal, 20)
+            todayList
+                // Starts level with the top of the hero card in the main column.
+                .contentMargins(.top, 0, for: .scrollContent)
+        }
+        .padding(.top, topPadding)
+    }
+
+    private var todayList: some View {
+        HistoryList(
+            entries: todayEntries.filter { !$0.isRunning },
+            onEdit: { editing = $0 },
+            onRestart: start,
+            onDelete: { entry in
+                withAnimation { TimeLog.delete(entry, in: context) }
+            },
+            // The main column's header already shows today's title and total.
+            showsDayHeaders: false,
+            resumableID: resumable?.persistentModelID,
+            onResume: resume
+        )
+    }
+
+    // MARK: - Main column
+
+    private var mainColumn: some View {
+        VStack(spacing: 0) {
+            if isLaptop, let fold {
+                // Laptop mode: the card fills everything above the fold, like a desk clock.
+                HeroView(running: running, namespace: heroNamespace, onStop: stop, showcase: true)
+                    .padding(.horizontal, 14)
+                    .padding(.top, topPadding)
+                    .padding(.bottom, 12)
+                    .frame(height: fold.minY)
+                // Keep everything out of the hinge.
+                Color.clear.frame(height: fold.height)
+            }
+
+            TodayHeader(
+                entries: todayEntries,
+                // The side pane lists today's entries instead, when there is one.
+                showsStrip: !fieldFocused && !showsSidePane,
+                // With a side pane, the History button sits atop it.
+                showsHistoryButton: !showsSidePane,
+                resumableID: resumable?.persistentModelID,
+                onOpenHistory: { showHistory = true },
+                onSelect: { editing = $0 },
+                onResume: resume
+            )
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
+            // Below the fold there's no screen edge to keep away from.
+            .padding(.top, isLaptop ? 12 : topPadding)
+
+            if !isLaptop {
+                HeroView(running: running, namespace: heroNamespace, onStop: stop)
+                    .padding(.horizontal, 14)
+                    .padding(.top, 14)
+                    .frame(minHeight: 180, maxHeight: isWide ? 560 : 390)
+            }
+
+            Spacer(minLength: 0)
+
+            VStack(alignment: .leading, spacing: 14) {
+                pills
+                inputRow
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 18)
+            .padding(.bottom, 12)
+        }
+    }
+
     // MARK: - Pills
 
     private var pills: some View {
         FlowLayout(spacing: 8) {
             ForEach(suggestions) { category in
-                CategoryPill(name: category.name, hue: category.hue) {
+                CategoryPill(name: category.name, hue: category.hue, emoji: category.emoji) {
                     start(category)
                 }
                 .matchedGeometryEffect(id: category.persistentModelID, in: heroNamespace)

@@ -67,7 +67,7 @@ struct EntryEditorView: View {
                 ScrollView(.horizontal) {
                     HStack(spacing: 8) {
                         ForEach(suggestions) { category in
-                            CategoryPill(name: category.name, hue: category.hue, size: .small) {
+                            CategoryPill(name: category.name, hue: category.hue, emoji: category.emoji, size: .small) {
                                 withAnimation(.snappy) { name = category.name }
                                 nameFocused = false
                             }
