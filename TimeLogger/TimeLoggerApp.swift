@@ -3,6 +3,14 @@ import SwiftData
 
 @main
 struct TimeLoggerApp: App {
+    init() {
+        #if DEBUG
+        if ScreenshotSeed.isRequested {
+            ScreenshotSeed.run(in: AppStore.container.mainContext)
+        }
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView()
