@@ -3,6 +3,7 @@ import SwiftData
 
 struct ContentView: View {
     @Environment(\.modelContext) private var context
+    @Environment(\.scenePhase) private var scenePhase
 
     @Query(sort: \TimeEntry.start, order: .reverse) private var entries: [TimeEntry]
     @Query(sort: \LogCategory.name) private var categories: [LogCategory]
@@ -112,6 +113,16 @@ struct ContentView: View {
         .fontDesign(.rounded)
         .animation(.snappy, value: fieldFocused)
         .task { TimeLog.capitalizeExistingNames(in: context) }
+        .task(id: running?.persistentModelID) {
+            // Widgets and the Live Activity follow the running timer (also checked at launch,
+            // which ends a Live Activity left behind if the app was closed).
+            await TimerSync.timerChanged(in: context)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // Edits, deletes and new emoji since the last start/stop show up in widgets.
+            guard phase == .background else { return }
+            Task { await TimerSync.timerChanged(in: context) }
+        }
         .task(id: categories.filter(\.emoji.isEmpty).map(\.persistentModelID)) {
             // New activities get an emoji from the on-device model, where there is one.
             await CategoryEmoji.assignMissing(to: categories)
