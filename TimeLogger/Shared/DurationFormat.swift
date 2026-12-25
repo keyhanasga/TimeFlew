@@ -2,8 +2,11 @@ import Foundation
 
 extension TimeInterval {
     /// The one duration format used everywhere in the app:
-    /// "<1 min", "45 min", "2 hr", "1 hr 15 min".
+    /// "0 min", "<1 min", "45 min", "2 hr", "1 hr 15 min".
     var shortDuration: String {
+        if self < 1 {
+            return String(localized: "0 min", comment: "Zero duration, e.g. nothing logged yet")
+        }
         let totalMinutes = Int(self / 60)
         if totalMinutes < 1 {
             return String(localized: "<1 min", comment: "Duration shorter than one minute")

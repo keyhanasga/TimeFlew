@@ -47,7 +47,7 @@ struct SuggestionEngineTests {
 
 struct DurationFormatTests {
     static let cases: [(Double, String)] = [
-        (0, "<1 min"), (59, "<1 min"), (60, "1 min"), (2700, "45 min"),
+        (0, "0 min"), (1, "<1 min"), (59, "<1 min"), (60, "1 min"), (2700, "45 min"),
         (3599, "59 min"), (3600, "1 hr"), (4500, "1 hr 15 min"), (7200, "2 hr"),
     ]
 
