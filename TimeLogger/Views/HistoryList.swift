@@ -108,7 +108,7 @@ struct HistoryList: View {
                         runRow(run)
                             .listRowBackground(Theme.card)
                         if run.isMerged && expanded.contains(run.id) {
-                            ForEach(run.entries.reversed()) { entry in
+                            ForEach(run.entries.reversed(), id: \.persistentModelID) { entry in
                                 partRow(entry)
                                     .listRowBackground(Theme.card)
                             }

@@ -66,7 +66,7 @@ struct EntryEditorView: View {
             if showsSuggestions && !suggestions.isEmpty {
                 ScrollView(.horizontal) {
                     HStack(spacing: 8) {
-                        ForEach(suggestions) { category in
+                        ForEach(suggestions, id: \.persistentModelID) { category in
                             CategoryPill(name: category.name, hue: category.hue, emoji: category.emoji, size: .small) {
                                 withAnimation(.snappy) { name = category.name }
                                 nameFocused = false

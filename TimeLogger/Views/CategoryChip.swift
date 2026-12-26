@@ -36,7 +36,8 @@ struct SuggestionRow: View {
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
-                ForEach(suggestions) { category in
+                // Explicit id: Xcode Cloud's toolchain doesn't see LogCategory as Identifiable here.
+                ForEach(suggestions, id: \.persistentModelID) { category in
                     CategoryPill(name: category.name, hue: category.hue, emoji: category.emoji, size: .small) {
                         onPick(category)
                     }
