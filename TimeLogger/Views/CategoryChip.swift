@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 
 /// A filled, color-coded suggestion pill.

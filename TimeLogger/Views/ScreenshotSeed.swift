@@ -28,10 +28,20 @@ enum ScreenshotSeed {
         let now = Date.now
         let today = calendar.startOfDay(for: now)
 
-        // (name, days ago, start hour, end hour)
+        // Today, counted back from now so the day looks full at any time of day:
+        // (name, minutes before the running timer started, duration in minutes).
+        let todayEntries: [(String, Double, Double)] = [
+            ("Meetings", 5, 40), ("Email", 50, 20), ("Deep work", 75, 95),
+            ("Coffee", 175, 18), ("Run", 200, 32),
+        ]
+        let runningStart = now.addingTimeInterval(-47 * 60)
+        for (name, gapEnd, minutes) in todayEntries {
+            let end = runningStart.addingTimeInterval(-gapEnd * 60)
+            context.insert(TimeEntry(category: category(name), start: end.addingTimeInterval(-minutes * 60), end: end))
+        }
+
+        // Earlier days at fixed times: (name, days ago, start hour, end hour)
         let finished: [(String, Int, Double, Double)] = [
-            ("Run", 0, 7, 7.6), ("Coffee", 0, 7.75, 8.1), ("Deep work", 0, 8.5, 11.25),
-            ("Email", 0, 11.25, 11.7), ("Lunch", 0, 12, 12.8), ("Meetings", 0, 13, 14.2),
             ("Coffee", 1, 8, 8.3), ("Deep work", 1, 9, 12.5), ("Lunch", 1, 12.5, 13.2),
             ("Design", 1, 13.5, 17), ("Gym", 1, 18, 19.2), ("Reading", 1, 21.5, 22.5),
             ("Coffee", 2, 8.2, 8.5), ("Email", 2, 8.5, 9.2), ("Meetings", 2, 9.5, 11),
@@ -42,13 +52,11 @@ enum ScreenshotSeed {
             guard let day = calendar.date(byAdding: .day, value: -daysAgo, to: today) else { continue }
             let start = day.addingTimeInterval(startHour * 3600)
             let end = day.addingTimeInterval(endHour * 3600)
-            // Today's entries must end before the running timer started.
-            guard end < now.addingTimeInterval(-50 * 60) else { continue }
             context.insert(TimeEntry(category: category(name), start: start, end: end))
         }
 
         // Running for 47 minutes.
-        context.insert(TimeEntry(category: category("Design"), start: now.addingTimeInterval(-47 * 60)))
+        context.insert(TimeEntry(category: category("Design"), start: runningStart))
         try? context.save()
     }
 }
