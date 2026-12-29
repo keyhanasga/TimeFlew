@@ -35,15 +35,18 @@ struct ContentView: View {
     }
 
     private var suggestions: [LogCategory] {
-        Array(
-            TimeLog.suggestions(
-                categories: categories,
-                entries: entries,
-                query: query,
-                excluding: running?.category
-            )
-            .prefix(8)
+        var ranked = TimeLog.suggestions(
+            categories: categories,
+            entries: entries,
+            query: query,
+            excluding: running?.category
         )
+        if isMac && trimmedQuery.isEmpty {
+            // Today's activities already have their own rows (with play buttons) on the Mac.
+            let today = Set(todayEntries.compactMap { $0.category?.persistentModelID })
+            ranked.removeAll { today.contains($0.persistentModelID) }
+        }
+        return Array(ranked.prefix(8))
     }
 
     /// Color for the go button: the matching activity's color, or the one a new activity would get.
@@ -76,21 +79,30 @@ struct ContentView: View {
     /// The list of today's entries gets its own pane on wide screens, except in laptop mode.
     private var showsSidePane: Bool { isWide && !isLaptop }
 
+    /// The app running on a Mac. Trying out a Today-first layout there before the other devices.
+    private let isMac = ProcessInfo.processInfo.isiOSAppOnMac
+
     var body: some View {
-        // The main column keeps its identity when the side pane comes and goes.
-        HStack(spacing: 0) {
-            if showsSidePane {
-                todayPane
-                    // Folded like a book, each pane fills its side of the fold (50/50);
-                    // otherwise the list takes a narrower column.
-                    .frame(width: fold?.minX ?? min(440, width * 0.42))
-                    .transition(.move(edge: .leading).combined(with: .opacity))
-                if let fold {
-                    // Keep everything out of the hinge.
-                    Color.clear.frame(width: fold.width)
+        Group {
+            if isMac {
+                macLayout
+            } else {
+                // The main column keeps its identity when the side pane comes and goes.
+                HStack(spacing: 0) {
+                    if showsSidePane {
+                        todayPane
+                            // Folded like a book, each pane fills its side of the fold (50/50);
+                            // otherwise the list takes a narrower column.
+                            .frame(width: fold?.minX ?? min(440, width * 0.42))
+                            .transition(.move(edge: .leading).combined(with: .opacity))
+                        if let fold {
+                            // Keep everything out of the hinge.
+                            Color.clear.frame(width: fold.width)
+                        }
+                    }
+                    mainColumn
                 }
             }
-            mainColumn
         }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topInset = $0 }
         .onGeometryChange(for: CGRect?.self) { proxy in
@@ -172,6 +184,48 @@ struct ContentView: View {
             resumableID: resumable?.persistentModelID,
             onResume: resume
         )
+    }
+
+    // MARK: - Mac
+
+    /// Today fills the window: one row per activity (the running one on top, live), then
+    /// the suggestion pills and the text field to start something new.
+    private var macLayout: some View {
+        VStack(spacing: 0) {
+            TodayHeader(
+                entries: todayEntries,
+                showsStrip: false,
+                resumableID: nil,
+                onOpenHistory: { showHistory = true },
+                onSelect: { editing = $0 },
+                onResume: resume
+            )
+            .padding(.top, 24)
+
+            DayBar(entries: todayEntries)
+                .padding(.horizontal, 20)
+                .padding(.top, 12)
+                .opacity(todayEntries.isEmpty ? 0 : 1)
+
+            TodayFocusView(
+                entries: todayEntries,
+                onResume: start,
+                onStop: stop,
+                onEdit: { editing = $0 },
+                onDelete: { entry in TimeLog.delete(entry, in: context) }
+            )
+
+            VStack(alignment: .leading, spacing: 14) {
+                pills
+                inputRow
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
+            .padding(.bottom, 20)
+        }
+        // Easier to read than lines stretching across a wide window.
+        .frame(maxWidth: 760)
+        .frame(maxWidth: .infinity)
     }
 
     // MARK: - Main column
