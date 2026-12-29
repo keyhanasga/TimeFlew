@@ -49,14 +49,16 @@ nonisolated struct TimerActivityAttributes: ActivityAttributes {
 enum LiveTimer {
     /// Shows `entry`'s activity: running, or stopped and ready to resume. A stopped state only
     /// updates a Live Activity that's still up; if the user dismissed it, it comes back the
-    /// next time something starts. With no entry, it ends.
+    /// next time something starts. With no entry (or stopped, on a Mac), it ends.
     static func show(_ entry: TimeEntry?, isRunning: Bool, finishedToday: TimeInterval) async {
         // Dismissed or ended ones can't be updated; leave them to the system.
         let activities = Activity<TimerActivityAttributes>.activities.filter {
             $0.activityState == .active || $0.activityState == .stale
         }
 
-        guard let entry else {
+        // On a Mac the menu bar offers no way to dismiss a stopped one, so it just ends.
+        let endsWhenStopped = ProcessInfo.processInfo.isiOSAppOnMac
+        guard let entry, isRunning || !endsWhenStopped else {
             for activity in activities {
                 await activity.end(nil, dismissalPolicy: .immediate)
             }

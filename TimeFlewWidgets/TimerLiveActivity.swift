@@ -51,23 +51,7 @@ struct TimerLiveActivity: Widget {
             } compactLeading: {
                 Badge(state: state, size: 24)
             } compactTrailing: {
-                Group {
-                    if state.isRunning {
-                        Clock(state: state)
-                    } else {
-                        // Today's total, dimmed: same width as the clock, so the Mac menu bar
-                        // item doesn't shrink to a sliver when stopped.
-                        Text(state.finishedToday.compactDuration)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                            .opacity(0.6)
-                    }
-                }
-                .font(.system(size: 15, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .multilineTextAlignment(.trailing)
-                .frame(width: 56, alignment: .trailing)
-                .foregroundStyle(color)
+                CompactTrailing(state: state)
             } minimal: {
                 Badge(state: state, size: 24)
             }
@@ -86,6 +70,136 @@ private struct Clock: View {
         } else {
             Text(state.finishedToday.shortDuration)
         }
+    }
+}
+
+/// The clock beside the Dynamic Island. Where the island is narrow (iPhone Duo's upright
+/// island, landscape, several Live Activities) a clock would be cut off, so hours and
+/// minutes stack instead.
+private struct CompactTrailing: View {
+    let state: TimerActivityAttributes.ContentState
+
+    var body: some View {
+        // Earlier systems have no narrow islands to worry about.
+        if #available(iOS 27.0, *) {
+            LimitedWidthAware {
+                CompactClock(state: state)
+            } limited: {
+                StackedClock(state: state)
+            }
+        } else {
+            CompactClock(state: state)
+        }
+    }
+}
+
+/// Picks between the full-width and the narrow version of a view.
+@available(iOS 27.0, *)
+private struct LimitedWidthAware<Full: View, Limited: View>: View {
+    @ViewBuilder let full: Full
+    @ViewBuilder let limited: Limited
+    @Environment(\.isDynamicIslandLimitedInWidth) private var isLimitedInWidth
+
+    var body: some View {
+        if isLimitedInWidth { limited } else { full }
+    }
+}
+
+/// Hours over minutes, for the narrow island:
+///
+///     01
+///     ─
+///     05
+///
+/// The system's live clock text only comes whole ("47:05", "01:05:05"), so each line shows
+/// the same live clock through a window cropped to its part. Once stopped, today's total
+/// in the same shape.
+private struct StackedClock: View {
+    let state: TimerActivityAttributes.ContentState
+
+    var body: some View {
+        VStack(spacing: 1) {
+            if state.isRunning {
+                hours
+                divider
+                minutes
+            } else {
+                let total = Int(state.finishedToday) / 60
+                Text(verbatim: String(format: "%02d", total / 60))
+                divider
+                Text(verbatim: String(format: "%02d", total % 60))
+            }
+        }
+        .font(.system(size: 13, weight: .heavy, design: .rounded))
+        .monospacedDigit()
+        .foregroundStyle(Color(categoryHue: state.hue))
+        .opacity(state.isRunning ? 1 : 0.6)
+    }
+
+    private var divider: some View {
+        Capsule().frame(width: 12, height: 1.5).opacity(0.5)
+    }
+
+    /// The hours: whatever comes before ":mm:ss".
+    private var hours: some View { window(hiding: ":00:00") }
+
+    /// The minutes: the digits before ":ss".
+    private var minutes: some View { window(hiding: ":00") }
+
+    /// The live timer, right-aligned so the part before `hiding` lands in a two-digit
+    /// window, and cropped to it. The timer doesn't pad ("5:12", "1:05:12"), so it runs
+    /// from 100 hours earlier: "105:12" → "100:05:12", where the hours and minutes always
+    /// come as two digits ("00", "05") and are still the session's own.
+    private func window(hiding: String) -> some View {
+        let paddedStart = state.start.addingTimeInterval(-100 * 3_600)
+        return Text(verbatim: "00")
+            .hidden()
+            .overlay(alignment: Alignment(horizontal: .cropEdge, vertical: .center)) {
+                ZStack(alignment: .trailing) {
+                    // A live timer reserves more room than it draws, so it's pinned to the
+                    // right of a frame rather than sized to fit.
+                    Text(timerInterval: paddedStart...Date.distantFuture, countsDown: false)
+                        .lineLimit(1)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 120, alignment: .trailing)
+                    Text(verbatim: hiding)
+                        .hidden()
+                        .alignmentGuide(.cropEdge) { $0[.leading] }
+                }
+            }
+            .clipped()
+    }
+}
+
+private extension HorizontalAlignment {
+    /// Where the visible part of a cropped timer ends.
+    enum CropEdge: AlignmentID {
+        static func defaultValue(in context: ViewDimensions) -> CGFloat { context[.trailing] }
+    }
+    static let cropEdge = HorizontalAlignment(CropEdge.self)
+}
+
+private struct CompactClock: View {
+    let state: TimerActivityAttributes.ContentState
+
+    var body: some View {
+        Group {
+            if state.isRunning {
+                Clock(state: state)
+            } else {
+                // Today's total, dimmed: same width as the clock, so the Mac menu bar
+                // item doesn't shrink to a sliver when stopped.
+                Text(state.finishedToday.compactDuration)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .opacity(0.6)
+            }
+        }
+        .font(.system(size: 15, weight: .bold, design: .rounded))
+        .monospacedDigit()
+        .multilineTextAlignment(.trailing)
+        .frame(width: 56, alignment: .trailing)
+        .foregroundStyle(Color(categoryHue: state.hue))
     }
 }
 
@@ -231,4 +345,5 @@ extension TimerActivityAttributes.ContentState {
 } contentStates: {
     TimerActivityAttributes.ContentState.sample
     TimerActivityAttributes.ContentState.sampleStopped
+    TimerActivityAttributes.ContentState.sampleNoEmoji
 }
