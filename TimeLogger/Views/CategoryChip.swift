@@ -28,6 +28,27 @@ struct CategoryPill: View {
     }
 }
 
+/// The pill that starts something not in the suggestions; same size as `CategoryPill`.
+struct NewActivityChip: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label("New", systemImage: "plus")
+                .labelStyle(.titleAndIcon)
+                .lineLimit(1)
+                .font(Theme.rounded(.body, weight: .bold))
+                .foregroundStyle(Theme.onInk)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(Theme.ink, in: .capsule)
+                .contentShape(.capsule)
+        }
+        .buttonStyle(BouncyButtonStyle())
+        .accessibilityLabel("New activity")
+    }
+}
+
 /// Compact horizontal row of suggestions, used inside the entry editor.
 struct SuggestionRow: View {
     let suggestions: [LogCategory]

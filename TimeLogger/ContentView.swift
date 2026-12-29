@@ -19,6 +19,8 @@ struct ContentView: View {
     /// Today's cards showing their sessions; kept here so it survives fold changes.
     @State private var expandedActivities: Set<AnyHashable> = []
     @FocusState private var fieldFocused: Bool
+    /// Whether the "New" chip is open as a name field.
+    @State private var isAddingNew = false
 
     /// Snappy spring with a little overshoot, used for starting and stopping.
     private let bounce = Animation.spring(response: 0.45, dampingFraction: 0.72)
@@ -154,18 +156,42 @@ struct ContentView: View {
                 onDelete: { entry in TimeLog.delete(entry, in: context) },
                 expanded: $expandedActivities
             )
+            .scrollDismissesKeyboard(.immediately)
         }
+        .contentShape(.rect)
+        // Tapping anywhere above the panel closes the keyboard (and an empty "New" field).
+        .simultaneousGesture(TapGesture().onEnded { fieldFocused = false }, isEnabled: fieldFocused)
     }
 
-    /// Suggestions and the text field, to start something new.
+    /// One panel for starting something: suggestions and a "New" chip that opens a name field.
     private var starter: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Start something")
+                .font(Theme.rounded(.caption, weight: .heavy))
+                .textCase(.uppercase)
+                .kerning(1)
+                .foregroundStyle(.secondary)
+                .padding(.leading, 4)
+
             pills
-            inputRow
+
+            if isAddingNew {
+                inputRow
+                    .transition(.scale(scale: 0.9, anchor: .topLeading).combined(with: .opacity))
+            }
         }
-        .padding(.horizontal, 18)
-        .padding(.top, 12)
-        .padding(.bottom, 12)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.card, in: .rect(cornerRadius: 30, style: .continuous))
+        .shadow(color: .black.opacity(0.06), radius: 14, y: 4)
+        .padding(.horizontal, 12)
+        .padding(.top, 8)
+        .padding(.bottom, 8)
+        .animation(.spring(response: 0.4, dampingFraction: 0.8), value: isAddingNew)
+        .onChange(of: fieldFocused) { _, focused in
+            // Leaving an empty field folds it back into the chip.
+            if !focused && trimmedQuery.isEmpty { isAddingNew = false }
+        }
     }
 
     // MARK: - Pills
@@ -178,6 +204,10 @@ struct ContentView: View {
                 }
                 .transition(.scale.combined(with: .opacity))
             }
+            if !isAddingNew {
+                NewActivityChip { isAddingNew = true }
+                    .transition(.scale.combined(with: .opacity))
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(.spring(response: 0.35, dampingFraction: 0.75), value: suggestions.map(\.persistentModelID))
@@ -185,38 +215,37 @@ struct ContentView: View {
 
     // MARK: - Input
 
+    /// The "New" chip opened up: a name field with its start button inside.
     private var inputRow: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             TextField(
                 "What are you doing?",
                 text: $query,
-                prompt: Text("Type to start something…").foregroundStyle(.secondary)
+                prompt: Text("Name it…").foregroundStyle(.secondary)
             )
-            .font(Theme.rounded(.title3, weight: .semibold))
+            .font(Theme.rounded(.body, weight: .semibold))
             .foregroundStyle(Theme.ink)
             .focused($fieldFocused)
             .submitLabel(.go)
             .onSubmit(startFromQuery)
-            .padding(.horizontal, 22)
-            .frame(height: 62)
-            .background(Theme.card, in: .capsule)
-            .shadow(color: .black.opacity(0.06), radius: 12, y: 4)
+            .padding(.leading, 18)
+            .onAppear { fieldFocused = true }
 
-            if !trimmedQuery.isEmpty {
-                Button(action: startFromQuery) {
-                    Image(systemName: "play.fill")
-                        .font(.title2.weight(.black))
-                        .foregroundStyle(Color(textOnCategoryHue: goHue))
-                        .frame(width: 62, height: 62)
-                        .background(Color(categoryHue: goHue), in: .circle)
-                        .shadow(color: Color(categoryHue: goHue).opacity(0.4), radius: 10, y: 4)
-                }
-                .buttonStyle(BouncyButtonStyle(pressedScale: 0.85))
-                .accessibilityLabel("Start \(trimmedQuery)")
-                .transition(.scale.combined(with: .opacity))
+            Button(action: startFromQuery) {
+                Image(systemName: "play.fill")
+                    .font(.body.weight(.black))
+                    .foregroundStyle(Color(textOnCategoryHue: goHue))
+                    .frame(width: 40, height: 40)
+                    .background(Color(categoryHue: goHue), in: .circle)
             }
+            .buttonStyle(BouncyButtonStyle(pressedScale: 0.85))
+            .disabled(trimmedQuery.isEmpty)
+            .opacity(trimmedQuery.isEmpty ? 0.35 : 1)
+            .accessibilityLabel(trimmedQuery.isEmpty ? String(localized: "Start") : String(localized: "Start \(trimmedQuery)"))
         }
-        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: trimmedQuery.isEmpty)
+        .padding(4)
+        .background(Theme.background, in: .capsule)
+        .animation(.snappy, value: goHue)
     }
 
     // MARK: - Actions
@@ -225,6 +254,7 @@ struct ContentView: View {
         withAnimation(bounce) {
             TimeLog.start(category, in: context)
             query = ""
+            isAddingNew = false
         }
         fieldFocused = false
     }

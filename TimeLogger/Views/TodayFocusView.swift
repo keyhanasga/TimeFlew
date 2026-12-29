@@ -113,13 +113,16 @@ private struct ActivityCard: View {
         let ink = isRunning ? Color(textOnCategoryHue: hue) : Theme.ink
 
         VStack(spacing: 0) {
-            HStack(spacing: 14) {
+            HStack(spacing: 12) {
                 EmojiBadge(category: activity.category, size: 44, tile: isRunning ? ink.opacity(0.14) : nil)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(activity.category?.name ?? "Untitled")
                         .font(Theme.rounded(.title3, weight: .bold))
-                        .lineLimit(1)
+                        // Long names wrap rather than get cut off on narrow phones.
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.9)
+                        .fixedSize(horizontal: false, vertical: true)
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
                         if isRunning {
                             // As tall as the capital letters of "NOW", sitting on the same baseline.
@@ -139,12 +142,17 @@ private struct ActivityCard: View {
                                 // Shortened on narrow screens instead of wrapping.
                                 ViewThatFits(in: .horizontal) {
                                     Text("· \(activity.finishedTotal.shortDuration) earlier today")
-                                    Text("· +\(activity.finishedTotal.shortDuration)")
+                                    Text("· +\(activity.finishedTotal.compactDuration)")
                                 }
                                 .lineLimit(1)
                             }
                         } else {
-                            Text(lastActive)
+                            // Drops detail on narrow screens instead of truncating.
+                            ViewThatFits(in: .horizontal) {
+                                Text(lastActiveWithCount)
+                                Text("Last \(lastTime)")
+                                Text(lastTime)
+                            }
                         }
                         if !activity.finished.isEmpty {
                             Image(systemName: "chevron.down")
@@ -157,11 +165,10 @@ private struct ActivityCard: View {
                     .lineLimit(1)
                     .opacity(0.7)
                 }
-                // Takes the room it needs before the spacer does.
+                // Fills the room left by the time and button (no Spacer: it would add
+                // the row's spacing twice and squeeze the name).
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .layoutPriority(1)
-
-                // The row's spacing already separates the text from the time.
-                Spacer(minLength: 0)
 
                 // Today's total: ticking while running, fixed otherwise. Same spot and size,
                 // so one crossfades into the other.
@@ -170,7 +177,8 @@ private struct ActivityCard: View {
                         // This session; earlier ones are summed up under the name.
                         Text(timerInterval: running.start...Date.distantFuture, countsDown: false)
                     } else {
-                        Text(activity.finishedTotal.shortDuration)
+                        // Compact ("2h 20m") so the name and status keep their room.
+                        Text(activity.finishedTotal.compactDuration)
                     }
                 }
                 .font(.system(size: 24, weight: .heavy, design: .rounded).monospacedDigit())
@@ -215,13 +223,17 @@ private struct ActivityCard: View {
         .animation(.spring(response: 0.45, dampingFraction: 0.8), value: isRunning)
     }
 
+    /// When it was last worked on, e.g. "15:21".
+    private var lastTime: String {
+        (activity.entries.compactMap(\.end).max() ?? .now).formatted(date: .omitted, time: .shortened)
+    }
+
     /// "Last 15:21 · 3 sessions"
-    private var lastActive: String {
-        let last = (activity.entries.compactMap(\.end).max() ?? .now).formatted(date: .omitted, time: .shortened)
+    private var lastActiveWithCount: String {
         let count = activity.entries.count
         return count == 1
-            ? String(localized: "Last \(last)")
-            : String(localized: "Last \(last) · \(count) sessions")
+            ? String(localized: "Last \(lastTime)")
+            : String(localized: "Last \(lastTime) · \(count) sessions")
     }
 
     /// Today's finished sessions, newest first, inside the card. Click one to edit it.
@@ -249,7 +261,7 @@ private struct ActivityCard: View {
                             .opacity(0.7)
                     }
                     // Lines up with the name, past the emoji.
-                    .padding(.leading, 76)
+                    .padding(.leading, 74)
                     .padding(.trailing, 18)
                     .padding(.vertical, 9)
                     .contentShape(.rect)

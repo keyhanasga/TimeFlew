@@ -180,7 +180,9 @@ struct EntryEditorView: View {
                     .font(Theme.rounded(.subheadline, weight: .bold))
                     .foregroundStyle(.red)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 40)
+                    .frame(height: 48)
+                    // The whole row is the button, not just the word.
+                    .contentShape(.rect)
             }
             .buttonStyle(.plain)
         }
