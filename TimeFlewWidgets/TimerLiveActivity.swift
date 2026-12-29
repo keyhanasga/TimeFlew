@@ -9,9 +9,12 @@ import WidgetKit
 struct TimerLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: TimerActivityAttributes.self) { context in
-            LiveTimerView(state: context.state)
-                .activityBackgroundTint(Color(categoryHue: context.state.hue))
-                .activitySystemActionForegroundColor(Color(textOnCategoryHue: context.state.hue))
+            // Filled with the activity's color while running; once stopped, a plain card
+            // like the app's stopped activities.
+            let state = context.state
+            LiveTimerView(state: state)
+                .activityBackgroundTint(state.isRunning ? Color(categoryHue: state.hue) : Theme.card)
+                .activitySystemActionForegroundColor(state.isRunning ? Color(textOnCategoryHue: state.hue) : Theme.ink)
         } dynamicIsland: { context in
             let state = context.state
             let color = Color(categoryHue: state.hue)
@@ -52,13 +55,18 @@ struct TimerLiveActivity: Widget {
                     if state.isRunning {
                         Clock(state: state)
                     } else {
-                        Image(systemName: "pause.fill")
+                        // Today's total, dimmed: same width as the clock, so the Mac menu bar
+                        // item doesn't shrink to a sliver when stopped.
+                        Text(state.finishedToday.compactDuration)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                            .opacity(0.6)
                     }
                 }
                 .font(.system(size: 15, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .multilineTextAlignment(.trailing)
-                .frame(width: state.isRunning ? 56 : nil)
+                .frame(width: 56, alignment: .trailing)
                 .foregroundStyle(color)
             } minimal: {
                 Badge(state: state, size: 24)
@@ -91,14 +99,14 @@ private struct ActionButton: View {
         if state.isRunning {
             StopButton(hue: state.hue, size: size, inverted: inverted)
         } else {
-            let ring = Color(textOnCategoryHue: state.hue)
+            // The activity's color, like the play buttons on the app's cards.
             let accent = Color(categoryHue: state.hue)
             Button(intent: StartActivityIntent(name: state.name)) {
                 Image(systemName: "play.fill")
                     .font(.system(size: size * 0.36, weight: .black))
-                    .foregroundStyle(inverted ? Color(white: 0.1) : accent)
+                    .foregroundStyle(inverted ? Color(white: 0.1) : Color(textOnCategoryHue: state.hue))
                     .frame(width: size, height: size)
-                    .background(inverted ? accent : ring, in: .circle)
+                    .background(accent, in: .circle)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Resume \(state.name)")
@@ -138,37 +146,53 @@ private struct LiveTimerView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
 
-                if state.isRunning {
-                    // Only a counting clock gets the big type.
-                    Clock(state: state)
-                        .font(.system(size: 38, weight: .heavy, design: .rounded))
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                    if state.finishedToday > 0 {
-                        Text("+ \(state.finishedToday.shortDuration) earlier today")
-                            .font(.system(size: 13, weight: .semibold, design: .rounded))
-                            .opacity(0.75)
-                            .lineLimit(1)
+                // The same three lines running or stopped, so the view keeps its size: once
+                // stopped, the clock freezes on today's total, dimmed.
+                Group {
+                    if state.isRunning {
+                        Clock(state: state)
+                    } else {
+                        // A paused timer rather than plain text: a timer reserves room to keep
+                        // counting, and the Mac sizes the panel to it, so this matches the
+                        // running width.
+                        let origin = Date(timeIntervalSinceReferenceDate: 0)
+                        Text(
+                            timerInterval: origin...Date.distantFuture,
+                            pauseTime: origin.addingTimeInterval(state.finishedToday),
+                            countsDown: false
+                        )
+                        .opacity(0.6)
                     }
-                } else {
-                    Label("Stopped · \(state.finishedToday.shortDuration) today", systemImage: "pause.fill")
-                        .labelStyle(.titleAndIcon)
-                        .font(.system(size: 15, weight: .semibold, design: .rounded))
-                        .opacity(0.8)
-                        .lineLimit(1)
                 }
+                .font(.system(size: 38, weight: .heavy, design: .rounded))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+
+                Group {
+                    if state.isRunning {
+                        if state.finishedToday > 0 {
+                            Text("+ \(state.finishedToday.shortDuration) earlier today")
+                        }
+                    } else {
+                        Label("Stopped · today", systemImage: "pause.fill")
+                            .labelStyle(.titleAndIcon)
+                    }
+                }
+                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                .opacity(0.75)
+                .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             ActionButton(state: state, size: 60)
         }
         // Same height running or stopped, so the button stays put between taps.
         .frame(minHeight: 92)
-        .foregroundStyle(Color(textOnCategoryHue: state.hue))
+        .foregroundStyle(state.isRunning ? Color(textOnCategoryHue: state.hue) : Theme.ink)
         .padding(.horizontal, 20)
         .padding(.vertical, 16)
         // Also painted directly: the background tint alone can come out translucent.
-        .background(Color(categoryHue: state.hue))
+        .background(state.isRunning ? Color(categoryHue: state.hue) : Theme.card)
     }
 }
 

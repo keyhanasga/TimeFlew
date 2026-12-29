@@ -13,6 +13,8 @@ struct ContentView: View {
     @State private var showHistory = false
     /// The current top safe-area inset; it changes with the display and orientation.
     @State private var topInset: CGFloat = 0
+    /// The current bottom safe-area inset; zero on the Mac, where there's no home indicator.
+    @State private var bottomInset: CGFloat = 0
     /// The hinge area while iPhone Duo is partly folded; nil when flat or closed.
     /// Taller than wide when folded like a book, wider than tall when folded like a laptop.
     @State private var fold: CGRect?
@@ -64,6 +66,10 @@ struct ContentView: View {
     /// the side) have almost no top safe area, so keep a minimum distance from the edge.
     private var topPadding: CGFloat { max(8, 28 - topInset) }
 
+    /// Space below the start panel. Phones already keep it above the home indicator; windows
+    /// with no bottom safe area (the Mac) would otherwise have it sitting on the edge.
+    private var bottomPadding: CGFloat { max(8, 20 - bottomInset) }
+
     var body: some View {
         Group {
             if let fold, fold.width >= fold.height {
@@ -91,6 +97,7 @@ struct ContentView: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topInset = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { bottomInset = $0 }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .background {
             // Measured on a background that always fills the screen, so changing the
@@ -228,7 +235,7 @@ struct ContentView: View {
         .shadow(color: .black.opacity(0.06), radius: 14, y: 4)
         .padding(.horizontal, 12)
         .padding(.top, 8)
-        .padding(.bottom, 8)
+        .padding(.bottom, bottomPadding)
         .animation(.spring(response: 0.4, dampingFraction: 0.8), value: isAddingNew)
         .onChange(of: fieldFocused) { _, focused in
             // Leaving an empty field folds it back into the chip.
