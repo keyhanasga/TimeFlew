@@ -173,7 +173,10 @@ struct ContentView: View {
                 .foregroundStyle(.secondary)
                 .padding(.leading, 4)
 
-            pills
+            // Left out when empty, so it doesn't leave a double gap above the field.
+            if !suggestions.isEmpty || !isAddingNew {
+                pills
+            }
 
             if isAddingNew {
                 inputRow

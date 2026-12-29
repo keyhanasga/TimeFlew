@@ -12,8 +12,20 @@ import SwiftData
 enum CloudSchema {
     static let containerIdentifier = "iCloud.net.keyhana.TimeLogger"
 
-    /// Runs once at launch, before `AppStore.container` starts syncing.
+    /// Runs at launch, before `AppStore.container` starts syncing, but only when the models
+    /// changed since the last successful run. It's a slow network round trip, and launches
+    /// also happen in the background just to run a Live Activity button.
     static func initialize() {
+        guard let model = NSManagedObjectModel.makeManagedObjectModel(for: [LogCategory.self, TimeEntry.self])
+        else { return }
+        // Stable fingerprint of every entity's shape.
+        let fingerprint = model.entityVersionHashesByName
+            .sorted { $0.key < $1.key }
+            .map { "\($0.key):\($0.value.base64EncodedString())" }
+            .joined(separator: ",")
+        let defaultsKey = "CloudSchema.initializedFingerprint"
+        guard UserDefaults.standard.string(forKey: defaultsKey) != fingerprint else { return }
+
         do {
             // A throwaway store, not the app's real one: the real store's sync state may belong
             // to another CloudKit environment (e.g. a TestFlight install, which syncs with
@@ -31,10 +43,6 @@ enum CloudSchema {
                 // Load synchronously so the store is ready before initializing the schema.
                 description.shouldAddStoreAsynchronously = false
 
-                guard let model = NSManagedObjectModel.makeManagedObjectModel(
-                    for: [LogCategory.self, TimeEntry.self]
-                ) else { return }
-
                 let container = NSPersistentCloudKitContainer(name: "TimeLogger", managedObjectModel: model)
                 container.persistentStoreDescriptions = [description]
                 var loadError: Error?
@@ -48,6 +56,7 @@ enum CloudSchema {
                     try container.persistentStoreCoordinator.remove(store)
                 }
             }
+            UserDefaults.standard.set(fingerprint, forKey: defaultsKey)
             print("CloudSchema: development schema initialized for \(containerIdentifier)")
         } catch {
             // Usually means the device isn't signed in to iCloud. The app works fine regardless.

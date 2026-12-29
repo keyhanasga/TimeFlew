@@ -27,14 +27,20 @@ struct TimerLiveActivity: Widget {
                         Text(state.name)
                             .font(.system(size: 17, weight: .heavy, design: .rounded))
                             .lineLimit(1)
-                        Clock(state: state)
-                            .font(.system(size: 30, weight: .heavy, design: .rounded))
-                            .monospacedDigit()
-                            .multilineTextAlignment(.center)
-                            .foregroundStyle(color)
-                        if state.isRunning, state.finishedToday > 0 {
-                            Text("+ \(state.finishedToday.shortDuration) earlier today")
-                                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        if state.isRunning {
+                            Clock(state: state)
+                                .font(.system(size: 30, weight: .heavy, design: .rounded))
+                                .monospacedDigit()
+                                .multilineTextAlignment(.center)
+                                .foregroundStyle(color)
+                            if state.finishedToday > 0 {
+                                Text("+ \(state.finishedToday.shortDuration) earlier today")
+                                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                    .foregroundStyle(.secondary)
+                            }
+                        } else {
+                            Text("Stopped · \(state.finishedToday.shortDuration) today")
+                                .font(.system(size: 14, weight: .semibold, design: .rounded))
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -126,46 +132,38 @@ private struct LiveTimerView: View {
     var body: some View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    if state.isRunning {
-                        NowLabel()
-                    } else {
-                        Label("Stopped", systemImage: "pause.fill")
-                            .labelStyle(.titleAndIcon)
-                            .textCase(.uppercase)
-                            .kerning(1)
-                            .font(.system(size: 11, weight: .heavy, design: .rounded))
-                            .opacity(0.85)
-                    }
-                    if !state.emoji.isEmpty {
-                        Text(state.emoji).font(.system(size: 15))
-                    }
-                    if state.isRunning, state.finishedToday > 0 {
+                // What it is: emoji and name.
+                Text(state.emoji.isEmpty ? state.name : "\(state.emoji) \(state.name)")
+                    .font(.system(size: 20, weight: .heavy, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+
+                if state.isRunning {
+                    // Only a counting clock gets the big type.
+                    Clock(state: state)
+                        .font(.system(size: 38, weight: .heavy, design: .rounded))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                    if state.finishedToday > 0 {
                         Text("+ \(state.finishedToday.shortDuration) earlier today")
-                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .font(.system(size: 13, weight: .semibold, design: .rounded))
                             .opacity(0.75)
                             .lineLimit(1)
                     }
+                } else {
+                    Label("Stopped · \(state.finishedToday.shortDuration) today", systemImage: "pause.fill")
+                        .labelStyle(.titleAndIcon)
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .opacity(0.8)
+                        .lineLimit(1)
                 }
-                Text(state.name)
-                    .font(.system(size: 20, weight: .heavy, design: .rounded))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                Group {
-                    if state.isRunning {
-                        Clock(state: state)
-                    } else {
-                        Text("\(state.finishedToday.shortDuration) today")
-                    }
-                }
-                .font(.system(size: 38, weight: .heavy, design: .rounded))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             ActionButton(state: state, size: 60)
         }
+        // Same height running or stopped, so the button stays put between taps.
+        .frame(minHeight: 92)
         .foregroundStyle(Color(textOnCategoryHue: state.hue))
         .padding(.horizontal, 20)
         .padding(.vertical, 16)
