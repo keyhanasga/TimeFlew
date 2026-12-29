@@ -79,13 +79,10 @@ struct ContentView: View {
                     Color.clear.frame(height: fold.height)
                     starter.frame(maxHeight: .infinity, alignment: .bottom)
                 }
-            } else if let fold {
-                // Folded like a book: past days on the left page, today and starting on the right.
-                twoPages(leftWidth: fold.minX, gap: fold.width)
-            } else if isWide {
-                // Fully open iPhone Duo (or another wide window): the same two pages, split evenly.
-                // No hinge to respect, so today (the main page) gets the larger share.
-                twoPages(leftWidth: size.width * 0.4, gap: 20)
+            } else if let pages {
+                // Past days on the left page, today and starting on the right. One view for
+                // both book-folded and fully open, so unfolding slides the split over smoothly.
+                twoPages(leftWidth: pages.leftWidth, gap: pages.gap)
             } else {
                 VStack(spacing: 0) {
                     today()
@@ -179,6 +176,15 @@ struct ContentView: View {
     /// open iPhone Duo or iPad in landscape. The Mac keeps its single Today column.
     private var isWide: Bool {
         size.width >= 800 && size.width > size.height && !ProcessInfo.processInfo.isiOSAppOnMac
+    }
+
+    /// Where the two pages split: at the hinge when iPhone Duo is folded like a book; evenly
+    /// when it's fully open (or another wide window); nil for a single column.
+    private var pages: (leftWidth: CGFloat, gap: CGFloat)? {
+        if let fold, fold.height > fold.width {
+            return (fold.minX, fold.width)
+        }
+        return isWide ? ((size.width - 20) / 2, 20) : nil
     }
 
     /// History on the left, today and the start panel on the right.
