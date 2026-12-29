@@ -298,7 +298,21 @@ private struct LiveTimerView: View {
                 .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            ActionButton(state: state, size: 60)
+            HStack(spacing: 10) {
+                if !state.isRunning, state.showsClose == true {
+                    // A quieter sibling of the play button.
+                    Button(intent: CloseLiveActivityIntent()) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 15, weight: .black))
+                            .foregroundStyle(Theme.ink.opacity(0.6))
+                            .frame(width: 40, height: 40)
+                            .background(Theme.ink.opacity(0.1), in: .circle)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Close")
+                }
+                ActionButton(state: state, size: 60)
+            }
         }
         // Same height running or stopped, so the button stays put between taps.
         .frame(minHeight: 92)
@@ -321,7 +335,7 @@ extension TimerActivityAttributes.ContentState {
     )
     static let sampleStopped = TimerActivityAttributes.ContentState(
         name: "Coffee", emoji: "☕️", hue: 1.0 / 12, start: .now.addingTimeInterval(-3_600),
-        isRunning: false, finishedToday: 2_700
+        isRunning: false, finishedToday: 2_700, showsClose: true
     )
 }
 

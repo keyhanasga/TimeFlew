@@ -42,6 +42,9 @@ nonisolated struct TimerActivityAttributes: ActivityAttributes {
         var isRunning: Bool
         /// Today's time in the activity's finished sessions (not counting a running one).
         var finishedToday: TimeInterval
+        /// Whether the stopped state has its own close button: on a Mac, where the menu bar
+        /// has no other way to dismiss it. Optional so states saved by earlier versions decode.
+        var showsClose: Bool? = nil
     }
 }
 
@@ -49,16 +52,14 @@ nonisolated struct TimerActivityAttributes: ActivityAttributes {
 enum LiveTimer {
     /// Shows `entry`'s activity: running, or stopped and ready to resume. A stopped state only
     /// updates a Live Activity that's still up; if the user dismissed it, it comes back the
-    /// next time something starts. With no entry (or stopped, on a Mac), it ends.
+    /// next time something starts. With no entry, it ends.
     static func show(_ entry: TimeEntry?, isRunning: Bool, finishedToday: TimeInterval) async {
         // Dismissed or ended ones can't be updated; leave them to the system.
         let activities = Activity<TimerActivityAttributes>.activities.filter {
             $0.activityState == .active || $0.activityState == .stale
         }
 
-        // On a Mac the menu bar offers no way to dismiss a stopped one, so it just ends.
-        let endsWhenStopped = ProcessInfo.processInfo.isiOSAppOnMac
-        guard let entry, isRunning || !endsWhenStopped else {
+        guard let entry else {
             for activity in activities {
                 await activity.end(nil, dismissalPolicy: .immediate)
             }
@@ -71,7 +72,8 @@ enum LiveTimer {
             hue: entry.category?.hue ?? 0,
             start: entry.start,
             isRunning: isRunning,
-            finishedToday: finishedToday
+            finishedToday: finishedToday,
+            showsClose: ProcessInfo.processInfo.isiOSAppOnMac
         )
         // A stopped activity only makes sense today; after midnight it's marked stale.
         let midnight = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: .now))
@@ -89,9 +91,17 @@ enum LiveTimer {
             _ = try? Activity.request(attributes: TimerActivityAttributes(), content: content)
         }
     }
+
+    /// Takes the Live Activity away (it comes back the next time something starts).
+    static func close() async {
+        for activity in Activity<TimerActivityAttributes>.activities {
+            await activity.end(nil, dismissalPolicy: .immediate)
+        }
+    }
 }
 #else
 enum LiveTimer {
     static func show(_ entry: TimeEntry?, isRunning: Bool, finishedToday: TimeInterval) async {}
+    static func close() async {}
 }
 #endif

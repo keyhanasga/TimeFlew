@@ -30,6 +30,20 @@ struct StartActivityIntent: LiveActivityIntent {
     }
 }
 
+/// Closes the stopped Live Activity.
+struct CloseLiveActivityIntent: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Close Live Activity"
+    static let description = IntentDescription("Removes the stopped timer from the Lock Screen and menu bar.")
+    static let isDiscoverable = false
+
+    init() {}
+
+    func perform() async throws -> some IntentResult {
+        await LiveTimer.close()
+        return .result()
+    }
+}
+
 /// Stops the running timer.
 struct StopTimerIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Stop Timer"
