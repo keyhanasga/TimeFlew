@@ -43,7 +43,8 @@ struct ContentView: View {
             let today = Set(todayEntries.compactMap { $0.category?.persistentModelID })
             ranked.removeAll { today.contains($0.persistentModelID) }
         }
-        return Array(ranked.prefix(8))
+        // Just the best few, so the panel stays small; typing in "New" searches them all.
+        return Array(ranked.prefix(trimmedQuery.isEmpty ? 5 : 8))
     }
 
     /// Color for the go button: the matching activity's color, or the one a new activity would get.

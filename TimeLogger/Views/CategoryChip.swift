@@ -38,10 +38,11 @@ struct NewActivityChip: View {
                 .labelStyle(.titleAndIcon)
                 .lineLimit(1)
                 .font(Theme.rounded(.body, weight: .bold))
-                .foregroundStyle(Theme.onInk)
+                .foregroundStyle(Theme.ink)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
-                .background(Theme.ink, in: .capsule)
+                // Outlined, unlike the filled activity pills: it makes something new.
+                .overlay(Capsule().strokeBorder(Theme.ink, lineWidth: 2))
                 .contentShape(.capsule)
         }
         .buttonStyle(BouncyButtonStyle())
