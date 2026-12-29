@@ -85,6 +85,9 @@ struct HistoryList: View {
     /// The just-stopped entry that can still be resumed, if any.
     var resumableID: PersistentIdentifier? = nil
     var onResume: (TimeEntry) -> Void = { _ in }
+    /// A quieter look for beside Today (e.g. on iPhone Duo): rows without card backgrounds,
+    /// and each day's time grouped by activity, most time first.
+    var plain = false
 
     /// Merged runs the user has expanded to see their individual parts.
     @State private var expanded: Set<PersistentIdentifier> = []
@@ -108,13 +111,13 @@ struct HistoryList: View {
         List {
             ForEach(days) { day in
                 Section {
-                    ForEach(LogRun.group(day.entries)) { run in
+                    ForEach(runs(for: day)) { run in
                         runRow(run)
-                            .listRowBackground(Theme.card)
+                            .listRowBackground(rowBackground)
                         if run.isMerged && expanded.contains(run.id) {
                             ForEach(run.entries.reversed(), id: \.persistentModelID) { entry in
                                 partRow(entry)
-                                    .listRowBackground(Theme.card)
+                                    .listRowBackground(rowBackground)
                             }
                         }
                     }
@@ -135,6 +138,18 @@ struct HistoryList: View {
                 )
             }
         }
+    }
+
+    private var rowBackground: Color { plain ? .clear : Theme.card }
+
+    /// The day's rows: back-to-back runs, newest first; or in the plain look, one row per
+    /// activity with all its sessions, most time first.
+    private func runs(for day: Day) -> [LogRun] {
+        guard plain else { return LogRun.group(day.entries) }
+        return Dictionary(grouping: day.entries) { $0.category?.persistentModelID }
+            .values
+            .map { LogRun(entries: $0.sorted { $0.start < $1.start }) }
+            .sorted { $0.duration() > $1.duration() }
     }
 
     private func dayHeader(_ day: Day) -> some View {
@@ -222,9 +237,13 @@ struct HistoryList: View {
                         .font(Theme.rounded(.headline, weight: .bold))
                         .foregroundStyle(Theme.ink)
                     HStack(spacing: 6) {
-                        Text(timeRange(start: run.start, end: run.end))
+                        if plain && run.isMerged {
+                            Text("\(run.entries.count) sessions")
+                        } else {
+                            Text(timeRange(start: run.start, end: run.end))
+                        }
                         if run.isMerged {
-                            Text("· \(run.entries.count) parts")
+                            if !plain { Text("· \(run.entries.count) parts") }
                             Image(systemName: "chevron.down")
                                 .rotationEffect(.degrees(expanded.contains(run.id) ? 180 : 0))
                         }

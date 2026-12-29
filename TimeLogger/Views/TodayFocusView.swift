@@ -137,6 +137,8 @@ private struct ActivityCard: View {
                                 .textCase(.uppercase)
                                 .kerning(1)
                                 .fontWeight(.heavy)
+                                // Never cut short; the "earlier today" part gives way instead.
+                                .fixedSize()
                             // What was already done today, before this session.
                             if activity.finishedTotal > 0 {
                                 // Shortened on narrow screens instead of wrapping.

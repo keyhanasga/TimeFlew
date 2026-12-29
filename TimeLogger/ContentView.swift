@@ -16,6 +16,8 @@ struct ContentView: View {
     /// The hinge area while iPhone Duo is partly folded; nil when flat or closed.
     /// Taller than wide when folded like a book, wider than tall when folded like a laptop.
     @State private var fold: CGRect?
+    /// The window's size, for choosing between one column and two pages.
+    @State private var size: CGSize = .zero
     /// Today's cards showing their sessions; kept here so it survives fold changes.
     @State private var expandedActivities: Set<AnyHashable> = []
     @FocusState private var fieldFocused: Bool
@@ -67,20 +69,20 @@ struct ContentView: View {
             if let fold, fold.width >= fold.height {
                 // iPhone Duo folded like a laptop: today above the fold, starting below it.
                 VStack(spacing: 0) {
-                    today.frame(height: fold.minY)
+                    today().frame(height: fold.minY)
                     Color.clear.frame(height: fold.height)
                     starter.frame(maxHeight: .infinity, alignment: .bottom)
                 }
             } else if let fold {
-                // Folded like a book: today on the left page, starting on the right.
-                HStack(spacing: 0) {
-                    today.frame(width: fold.minX)
-                    Color.clear.frame(width: fold.width)
-                    starter.frame(maxHeight: .infinity, alignment: .bottom)
-                }
+                // Folded like a book: past days on the left page, today and starting on the right.
+                twoPages(leftWidth: fold.minX, gap: fold.width)
+            } else if isWide {
+                // Fully open iPhone Duo (or another wide window): the same two pages, split evenly.
+                // No hinge to respect, so today (the main page) gets the larger share.
+                twoPages(leftWidth: size.width * 0.4, gap: 20)
             } else {
                 VStack(spacing: 0) {
-                    today
+                    today()
                     starter
                 }
                 // Easier to read than lines stretching across a wide screen.
@@ -89,6 +91,7 @@ struct ContentView: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topInset = $0 }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .background {
             // Measured on a background that always fills the screen, so changing the
             // layout around the fold can't change the measurement (and loop).
@@ -132,11 +135,12 @@ struct ContentView: View {
 
     /// Today's total and color bar, then one card per activity: the running one live,
     /// the others ready to pick back up.
-    private var today: some View {
+    private func today(showsHistoryButton: Bool = true) -> some View {
         VStack(spacing: 0) {
             TodayHeader(
                 entries: todayEntries,
                 showsStrip: false,
+                showsHistoryButton: showsHistoryButton,
                 resumableID: nil,
                 onOpenHistory: { showHistory = true },
                 onSelect: { editing = $0 },
@@ -162,6 +166,40 @@ struct ContentView: View {
         .contentShape(.rect)
         // Tapping anywhere above the panel closes the keyboard (and an empty "New" field).
         .simultaneousGesture(TapGesture().onEnded { fieldFocused = false }, isEnabled: fieldFocused)
+    }
+
+    /// A wide, landscape-shaped window with room for history beside today, as on a fully
+    /// open iPhone Duo or iPad in landscape. The Mac keeps its single Today column.
+    private var isWide: Bool {
+        size.width >= 800 && size.width > size.height && !ProcessInfo.processInfo.isiOSAppOnMac
+    }
+
+    /// History on the left, today and the start panel on the right.
+    private func twoPages(leftWidth: CGFloat, gap: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            historyPane
+                // Matches the right page's inner margin, so the gutter is even on both sides.
+                .padding(.trailing, 20)
+                .frame(width: leftWidth)
+            Color.clear.frame(width: gap)
+            VStack(spacing: 0) {
+                today(showsHistoryButton: false)
+                starter
+            }
+        }
+    }
+
+    /// Earlier days, for the left page of iPhone Duo folded like a book (today is on the right).
+    private var historyPane: some View {
+        // No title of its own: the day headers are enough, and Today stays the one big title.
+        HistoryList(
+            entries: entries.filter { !$0.isRunning && !Calendar.current.isDateInToday($0.start) },
+            onEdit: { editing = $0 },
+            onRestart: start,
+            onDelete: { entry in withAnimation { TimeLog.delete(entry, in: context) } },
+            plain: true
+        )
+        .padding(.top, topPadding)
     }
 
     /// One panel for starting something: suggestions and a "New" chip that opens a name field.
