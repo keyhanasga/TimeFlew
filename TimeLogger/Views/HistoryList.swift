@@ -56,12 +56,16 @@ struct DayBar: View {
         let total = max(1, segments.reduce(0) { $0 + $1.duration })
         GeometryReader { proxy in
             let spacing: CGFloat = 3
-            let usable = proxy.size.width - spacing * CGFloat(max(0, segments.count - 1))
+            let minimum: CGFloat = 4
+            // Every segment gets its minimum first and shares out the rest, so tiny
+            // segments stay visible without pushing the bar past its width.
+            let count = CGFloat(segments.count)
+            let usable = max(0, proxy.size.width - spacing * max(0, count - 1) - minimum * count)
             HStack(spacing: spacing) {
                 ForEach(segments, id: \.hue) { segment in
                     Capsule()
                         .fill(Color(categoryHue: segment.hue))
-                        .frame(width: max(4, usable * segment.duration / total))
+                        .frame(width: minimum + usable * segment.duration / total)
                 }
             }
         }

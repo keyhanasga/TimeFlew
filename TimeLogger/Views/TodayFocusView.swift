@@ -1,7 +1,7 @@
 import SwiftData
 import SwiftUI
 
-/// Today as the main screen (used on the Mac for now): one card per activity with today's
+/// Today as the main screen: one card per activity with today's
 /// total, most recent on top. Starting an activity turns its own card live (its color, a
 /// ticking clock, a stop button); while nothing runs, every card can pick its activity
 /// back up with one click.
@@ -13,8 +13,9 @@ struct TodayFocusView: View {
     let onEdit: (TimeEntry) -> Void
     let onDelete: (TimeEntry) -> Void
 
-    /// Activities whose sessions are shown.
-    @State private var expanded: Set<AnyHashable> = []
+    /// Activities whose sessions are shown. Owned by the parent so it survives the
+    /// layout switching around (e.g. iPhone Duo folding).
+    @Binding var expanded: Set<AnyHashable>
 
     /// Everything done today for one activity.
     struct Activity: Identifiable {
@@ -135,7 +136,12 @@ private struct ActivityCard: View {
                                 .fontWeight(.heavy)
                             // What was already done today, before this session.
                             if activity.finishedTotal > 0 {
-                                Text("· \(activity.finishedTotal.shortDuration) earlier today")
+                                // Shortened on narrow screens instead of wrapping.
+                                ViewThatFits(in: .horizontal) {
+                                    Text("· \(activity.finishedTotal.shortDuration) earlier today")
+                                    Text("· +\(activity.finishedTotal.shortDuration)")
+                                }
+                                .lineLimit(1)
                             }
                         } else {
                             Text(lastActive)
@@ -144,13 +150,18 @@ private struct ActivityCard: View {
                             Image(systemName: "chevron.down")
                                 .font(.system(size: 9, weight: .bold))
                                 .rotationEffect(.degrees(isExpanded ? 180 : 0))
+                                .accessibilityHidden(true)
                         }
                     }
                     .font(Theme.rounded(.caption, weight: .medium))
+                    .lineLimit(1)
                     .opacity(0.7)
                 }
+                // Takes the room it needs before the spacer does.
+                .layoutPriority(1)
 
-                Spacer(minLength: 12)
+                // The row's spacing already separates the text from the time.
+                Spacer(minLength: 0)
 
                 // Today's total: ticking while running, fixed otherwise. Same spot and size,
                 // so one crossfades into the other.

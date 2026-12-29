@@ -3,7 +3,9 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-/// The running timer on the Lock Screen and in the Dynamic Island, with a stop button.
+/// The timer on the Lock Screen and in the Dynamic Island. While running it ticks with a
+/// stop button; after stopping it stays (until dismissed) with today's total and a play
+/// button to pick the activity back up.
 struct TimerLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: TimerActivityAttributes.self) { context in
@@ -18,33 +20,82 @@ struct TimerLiveActivity: Widget {
                     Badge(state: state, size: 52)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    StopButton(hue: state.hue, size: 52, inverted: true)
+                    ActionButton(state: state, size: 52, inverted: true)
                 }
                 DynamicIslandExpandedRegion(.center) {
                     VStack(spacing: 0) {
                         Text(state.name)
                             .font(.system(size: 17, weight: .heavy, design: .rounded))
                             .lineLimit(1)
-                        Text(timerInterval: state.start...Date.distantFuture, countsDown: false)
+                        Clock(state: state)
                             .font(.system(size: 30, weight: .heavy, design: .rounded))
                             .monospacedDigit()
                             .multilineTextAlignment(.center)
                             .foregroundStyle(color)
+                        if state.isRunning, state.finishedToday > 0 {
+                            Text("+ \(state.finishedToday.shortDuration) earlier today")
+                                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
             } compactLeading: {
                 Badge(state: state, size: 24)
             } compactTrailing: {
-                Text(timerInterval: state.start...Date.distantFuture, countsDown: false)
-                    .font(.system(size: 15, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .multilineTextAlignment(.trailing)
-                    .frame(width: 56)
-                    .foregroundStyle(color)
+                Group {
+                    if state.isRunning {
+                        Clock(state: state)
+                    } else {
+                        Image(systemName: "pause.fill")
+                    }
+                }
+                .font(.system(size: 15, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .multilineTextAlignment(.trailing)
+                .frame(width: state.isRunning ? 56 : nil)
+                .foregroundStyle(color)
             } minimal: {
                 Badge(state: state, size: 24)
             }
             .keylineTint(color)
+        }
+    }
+}
+
+/// The session's ticking clock while running; today's total once stopped.
+private struct Clock: View {
+    let state: TimerActivityAttributes.ContentState
+
+    var body: some View {
+        if state.isRunning {
+            Text(timerInterval: state.start...Date.distantFuture, countsDown: false)
+        } else {
+            Text(state.finishedToday.shortDuration)
+        }
+    }
+}
+
+/// Stop while running; play (starting the same activity again) once stopped.
+private struct ActionButton: View {
+    let state: TimerActivityAttributes.ContentState
+    var size: CGFloat
+    var inverted = false
+
+    var body: some View {
+        if state.isRunning {
+            StopButton(hue: state.hue, size: size, inverted: inverted)
+        } else {
+            let ring = Color(textOnCategoryHue: state.hue)
+            let accent = Color(categoryHue: state.hue)
+            Button(intent: StartActivityIntent(name: state.name)) {
+                Image(systemName: "play.fill")
+                    .font(.system(size: size * 0.36, weight: .black))
+                    .foregroundStyle(inverted ? Color(white: 0.1) : accent)
+                    .frame(width: size, height: size)
+                    .background(inverted ? accent : ring, in: .circle)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Resume \(state.name)")
         }
     }
 }
@@ -68,7 +119,7 @@ private struct Badge: View {
     }
 }
 
-/// The Lock Screen presentation: a mini version of the app's running card.
+/// The Lock Screen presentation: a mini version of the app's activity card.
 private struct LiveTimerView: View {
     let state: TimerActivityAttributes.ContentState
 
@@ -76,23 +127,44 @@ private struct LiveTimerView: View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    NowLabel()
+                    if state.isRunning {
+                        NowLabel()
+                    } else {
+                        Label("Stopped", systemImage: "pause.fill")
+                            .labelStyle(.titleAndIcon)
+                            .textCase(.uppercase)
+                            .kerning(1)
+                            .font(.system(size: 11, weight: .heavy, design: .rounded))
+                            .opacity(0.85)
+                    }
                     if !state.emoji.isEmpty {
                         Text(state.emoji).font(.system(size: 15))
+                    }
+                    if state.isRunning, state.finishedToday > 0 {
+                        Text("+ \(state.finishedToday.shortDuration) earlier today")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .opacity(0.75)
+                            .lineLimit(1)
                     }
                 }
                 Text(state.name)
                     .font(.system(size: 20, weight: .heavy, design: .rounded))
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
-                Text(timerInterval: state.start...Date.distantFuture, countsDown: false)
-                    .font(.system(size: 38, weight: .heavy, design: .rounded))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
+                Group {
+                    if state.isRunning {
+                        Clock(state: state)
+                    } else {
+                        Text("\(state.finishedToday.shortDuration) today")
+                    }
+                }
+                .font(.system(size: 38, weight: .heavy, design: .rounded))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            StopButton(hue: state.hue, size: 60)
+            ActionButton(state: state, size: 60)
         }
         .foregroundStyle(Color(textOnCategoryHue: state.hue))
         .padding(.horizontal, 20)
@@ -104,10 +176,16 @@ private struct LiveTimerView: View {
 
 extension TimerActivityAttributes.ContentState {
     static let sample = TimerActivityAttributes.ContentState(
-        name: "Coffee", emoji: "☕️", hue: 1.0 / 12, start: .now.addingTimeInterval(-1_200)
+        name: "Coffee", emoji: "☕️", hue: 1.0 / 12, start: .now.addingTimeInterval(-1_200),
+        isRunning: true, finishedToday: 1_500
     )
     static let sampleNoEmoji = TimerActivityAttributes.ContentState(
-        name: "Deep work", emoji: "", hue: 9.0 / 12, start: .now.addingTimeInterval(-5_400)
+        name: "Deep work", emoji: "", hue: 9.0 / 12, start: .now.addingTimeInterval(-5_400),
+        isRunning: true, finishedToday: 0
+    )
+    static let sampleStopped = TimerActivityAttributes.ContentState(
+        name: "Coffee", emoji: "☕️", hue: 1.0 / 12, start: .now.addingTimeInterval(-3_600),
+        isRunning: false, finishedToday: 2_700
     )
 }
 
@@ -115,6 +193,7 @@ extension TimerActivityAttributes.ContentState {
     TimerLiveActivity()
 } contentStates: {
     TimerActivityAttributes.ContentState.sample
+    TimerActivityAttributes.ContentState.sampleStopped
     TimerActivityAttributes.ContentState.sampleNoEmoji
 }
 
@@ -122,10 +201,12 @@ extension TimerActivityAttributes.ContentState {
     TimerLiveActivity()
 } contentStates: {
     TimerActivityAttributes.ContentState.sample
+    TimerActivityAttributes.ContentState.sampleStopped
 }
 
 #Preview("Island compact", as: .dynamicIsland(.compact), using: TimerActivityAttributes()) {
     TimerLiveActivity()
 } contentStates: {
     TimerActivityAttributes.ContentState.sample
+    TimerActivityAttributes.ContentState.sampleStopped
 }
