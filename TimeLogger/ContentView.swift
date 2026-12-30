@@ -230,10 +230,12 @@ struct ContentView: View {
 
             if isAddingNew {
                 inputRow
+                    .padding(.horizontal, 14)
                     .transition(.scale(scale: 0.9, anchor: .topLeading).combined(with: .opacity))
             }
         }
-        .padding(14)
+        // No horizontal padding: the pills scroll right up to the panel's edges.
+        .padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.card, in: .rect(cornerRadius: 30, style: .continuous))
         .shadow(color: .black.opacity(0.06), radius: 14, y: 4)
@@ -249,25 +251,48 @@ struct ContentView: View {
 
     // MARK: - Pills
 
+    /// One row: the activities and "New Activity" scroll sideways, with the settings
+    /// button fixed at the right end.
     private var pills: some View {
-        FlowLayout(spacing: 8) {
-            ForEach(suggestions, id: \.persistentModelID) { category in
-                CategoryPill(name: category.name, hue: category.hue, emoji: category.emoji) {
-                    start(category)
-                }
-                .transition(.scale.combined(with: .opacity))
-            }
-            if !isAddingNew {
-                NewActivityChip { isAddingNew = true }
-                    .transition(.scale.combined(with: .opacity))
-                // All activities, to rename, recolor or delete.
-                if categories.contains(where: { !$0.isArchived }) {
-                    EditActivitiesChip { showCategories = true }
+        HStack(spacing: 0) {
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(suggestions, id: \.persistentModelID) { category in
+                        CategoryPill(name: category.name, hue: category.hue, emoji: category.emoji) {
+                            start(category)
+                        }
                         .transition(.scale.combined(with: .opacity))
+                    }
+                    if !isAddingNew {
+                        NewActivityChip { isAddingNew = true }
+                            .transition(.scale.combined(with: .opacity))
+                    }
                 }
+                // Room for the pills' press bounce, which the scroll view would clip.
+                .padding(.vertical, 4)
+            }
+            .scrollIndicators(.hidden)
+            .contentMargins(.horizontal, 14, for: .scrollContent)
+            // Pills fade out at the ends instead of being cut off sharply.
+            .mask {
+                HStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: 14)
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: 24)
+                }
+            }
+
+            // All activities, to rename, recolor or delete.
+            if !isAddingNew && categories.contains(where: { !$0.isArchived }) {
+                EditActivitiesChip { showCategories = true }
+                    .padding(.leading, 4)
+                    .padding(.trailing, 14)
+                    .transition(.scale.combined(with: .opacity))
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, -4)
         .animation(.spring(response: 0.35, dampingFraction: 0.75), value: suggestions.map(\.persistentModelID))
     }
 
