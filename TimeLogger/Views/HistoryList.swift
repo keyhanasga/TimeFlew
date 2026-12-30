@@ -90,6 +90,10 @@ struct HistoryList: View {
     /// The quieter look: rows without card backgrounds, and each day's time grouped by
     /// activity, most time first.
     var plain = false
+    /// Shown when there's nothing to list. Defaults to the message for a brand-new log.
+    var emptyTitle: LocalizedStringKey = "Nothing Logged Yet"
+    var emptyMessage: LocalizedStringKey = "Pick something on the main screen to start."
+    var emptySymbol = "clock"
 
     /// Merged runs the user has expanded to see their individual parts.
     @State private var expanded: Set<PersistentIdentifier> = []
@@ -142,9 +146,9 @@ struct HistoryList: View {
         .overlay {
             if entries.isEmpty {
                 ContentUnavailableView(
-                    "Nothing Logged Yet",
-                    systemImage: "clock",
-                    description: Text("Pick something on the main screen to start.")
+                    emptyTitle,
+                    systemImage: emptySymbol,
+                    description: Text(emptyMessage)
                 )
             }
         }

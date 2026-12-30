@@ -43,6 +43,65 @@ struct BouncyButtonStyle: ButtonStyle {
     }
 }
 
+/// Lays children out on two lines (or one, when `singleLine`), for a strip that scrolls
+/// sideways. Children keep their order, reading the first line then the second, which is
+/// split off where the two lines come out closest in length.
+struct TwoLineLayout: Layout {
+    var spacing: CGFloat = 8
+    /// Keeps everything on one line.
+    var singleLine = false
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let lines = arrange(subviews)
+        let width = lines.map(\.width).max() ?? 0
+        let height = lines.filter { !$0.indices.isEmpty }.map(\.height)
+        return CGSize(width: width, height: height.reduce(0, +) + spacing * CGFloat(max(0, height.count - 1)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for line in arrange(subviews) where !line.indices.isEmpty {
+            var x = bounds.minX
+            for index in line.indices {
+                let size = subviews[index].sizeThatFits(.unspecified)
+                subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+                x += size.width + spacing
+            }
+            y += line.height + spacing
+        }
+    }
+
+    private struct Line {
+        var indices: [Int] = []
+        var width: CGFloat = 0
+        var height: CGFloat = 0
+    }
+
+    private func arrange(_ subviews: Subviews) -> [Line] {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        guard !sizes.isEmpty else { return [] }
+        func width(_ range: Range<Int>) -> CGFloat {
+            range.isEmpty ? 0 : sizes[range].reduce(0) { $0 + $1.width } + spacing * CGFloat(range.count - 1)
+        }
+        let all = 0..<sizes.count
+        if singleLine {
+            return [Line(indices: Array(all), width: width(all), height: sizes.map(\.height).max() ?? 0)]
+        }
+        // The first line takes children 0..<split; pick the split with the shortest longer line.
+        // Ties keep the first line the longer one.
+        let split = (1...max(1, sizes.count)).min { a, b in
+            max(width(0..<a), width(a..<sizes.count)) < max(width(0..<b), width(b..<sizes.count))
+        } ?? sizes.count
+        return [0..<min(split, sizes.count), min(split, sizes.count)..<sizes.count].map { range in
+            Line(
+                indices: Array(range),
+                width: width(range),
+                height: sizes[range].map(\.height).max() ?? 0
+            )
+        }
+    }
+}
+
 /// Lays children out left-to-right, wrapping onto new lines like words in a paragraph.
 struct FlowLayout: Layout {
     var spacing: CGFloat = 10

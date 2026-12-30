@@ -28,22 +28,22 @@ struct CategoryPill: View {
     }
 }
 
-/// The pill that starts something not in the suggestions; same size as `CategoryPill`.
+/// The round plus that starts something not in the suggestions; as tall as `CategoryPill`.
 struct NewActivityChip: View {
     let action: () -> Void
+    /// The height of a regular pill (a line of body text plus its padding), following Dynamic Type.
+    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 42
 
     var body: some View {
         Button(action: action) {
-            Label("New Activity", systemImage: "plus")
-                .labelStyle(.titleAndIcon)
-                .lineLimit(1)
-                .font(Theme.rounded(.body, weight: .bold))
+            Image(systemName: "plus")
+                .font(Theme.rounded(.body, weight: .heavy))
                 .foregroundStyle(Theme.ink)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                // Outlined, unlike the filled activity pills: it makes something new.
-                .overlay(Capsule().strokeBorder(Theme.ink, lineWidth: 2))
-                .contentShape(.capsule)
+                // As tall as the pills beside it, and round.
+                .frame(width: size, height: size)
+                // The same soft circle as the settings button beside it.
+                .background(Theme.ink.opacity(0.07), in: .circle)
+                .contentShape(.circle)
         }
         .buttonStyle(BouncyButtonStyle())
         .accessibilityLabel("New activity")
@@ -53,6 +53,8 @@ struct NewActivityChip: View {
 /// A round chip beside "New Activity" that opens the list of activities to edit.
 struct EditActivitiesChip: View {
     let action: () -> Void
+    /// The same size as the + beside it: a regular pill's height, following Dynamic Type.
+    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 42
 
     var body: some View {
         Button(action: action) {
@@ -60,7 +62,7 @@ struct EditActivitiesChip: View {
                 .font(Theme.rounded(.body, weight: .bold))
                 .foregroundStyle(.secondary)
                 // As tall as the pills beside it.
-                .padding(10)
+                .frame(width: size, height: size)
                 .background(Theme.ink.opacity(0.07), in: .circle)
                 .contentShape(.circle)
         }

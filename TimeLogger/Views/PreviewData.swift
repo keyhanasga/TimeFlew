@@ -6,6 +6,25 @@ enum PreviewData {
     static let container = makeContainer(withRunningTimer: true)
     static let idleContainer = makeContainer(withRunningTimer: false)
 
+    /// Right after onboarding: a few activities picked, nothing logged yet.
+    static let newUserContainer = onboarded([("Work", "💼"), ("Exercise", "🏃"), ("Reading", "📖"), ("Break", "☕️")])
+
+    /// Right after onboarding with just two activities, which fit on one line.
+    static let twoActivitiesContainer = onboarded([("Chores", "🧹"), ("Family", "👨‍👩‍👧")])
+
+    private static func onboarded(_ activities: [(String, String)]) -> ModelContainer {
+        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        do {
+            let container = try ModelContainer(for: LogCategory.self, TimeEntry.self, configurations: config)
+            for (name, emoji) in activities {
+                TimeLog.category(named: name, in: container.mainContext)?.emoji = emoji
+            }
+            return container
+        } catch {
+            fatalError("Failed to create preview container: \(error)")
+        }
+    }
+
     static func makeContainer(withRunningTimer: Bool) -> ModelContainer {
         let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         do {

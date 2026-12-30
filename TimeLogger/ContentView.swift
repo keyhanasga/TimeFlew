@@ -26,6 +26,9 @@ struct ContentView: View {
     @FocusState private var fieldFocused: Bool
     /// Whether the "New" chip is open as a name field.
     @State private var isAddingNew = false
+    /// Set once the welcome has been shown (or wasn't needed), so it never comes back.
+    @AppStorage("hasSeenOnboarding") private var hasSeenOnboarding = false
+    @State private var showOnboarding = false
 
     /// Snappy spring with a little overshoot, used for starting and stopping.
     private let bounce = Animation.spring(response: 0.45, dampingFraction: 0.72)
@@ -48,8 +51,8 @@ struct ContentView: View {
             let today = Set(todayEntries.compactMap { $0.category?.persistentModelID })
             ranked.removeAll { today.contains($0.persistentModelID) }
         }
-        // Just the best few, so the panel stays small; typing in "New" searches them all.
-        return Array(ranked.prefix(trimmedQuery.isEmpty ? 5 : 8))
+        // The best few, enough for two scrolling lines; typing in "New" searches them all.
+        return Array(ranked.prefix(trimmedQuery.isEmpty ? 10 : 8))
     }
 
     /// Color for the go button: the matching activity's color, or the one a new activity would get.
@@ -112,6 +115,22 @@ struct ContentView: View {
         .fontDesign(.rounded)
         .animation(.snappy, value: fieldFocused)
         .task { TimeLog.capitalizeExistingNames(in: context) }
+        .task {
+            // The welcome is for brand-new users only; anyone with data (including from
+            // another device) goes straight to the app.
+            guard !hasSeenOnboarding else { return }
+            if categories.isEmpty && entries.isEmpty {
+                showOnboarding = true
+            } else {
+                hasSeenOnboarding = true
+            }
+        }
+        .fullScreenCover(isPresented: $showOnboarding) {
+            OnboardingView {
+                hasSeenOnboarding = true
+                showOnboarding = false
+            }
+        }
         .task(id: running?.persistentModelID) {
             // Widgets and the Live Activity follow the running timer (also checked at launch,
             // which updates or ends a Live Activity left behind if the app was closed).
@@ -168,7 +187,9 @@ struct ContentView: View {
                 onStop: stop,
                 onEdit: { editing = $0 },
                 onDelete: { entry in TimeLog.delete(entry, in: context) },
-                expanded: $expandedActivities
+                expanded: $expandedActivities,
+                neverLogged: entries.isEmpty,
+                hasActivities: !suggestions.isEmpty
             )
             .scrollDismissesKeyboard(.immediately)
         }
@@ -183,13 +204,14 @@ struct ContentView: View {
         size.width >= 800 && size.width > size.height && !ProcessInfo.processInfo.isiOSAppOnMac
     }
 
-    /// Where the two pages split: at the hinge when iPhone Duo is folded like a book; evenly
-    /// when it's fully open (or another wide window); nil for a single column.
+    /// Where the two pages split: at the hinge when iPhone Duo is folded like a book; when
+    /// it's fully open (or another wide window), today gets the bigger share, about 60%.
+    /// Nil for a single column.
     private var pages: (leftWidth: CGFloat, gap: CGFloat)? {
         if let fold, fold.height > fold.width {
             return (fold.minX, fold.width)
         }
-        return isWide ? ((size.width - 20) / 2, 20) : nil
+        return isWide ? ((size.width - 20) * 0.4, 20) : nil
     }
 
     /// History on the left, today and the start panel on the right.
@@ -215,7 +237,11 @@ struct ContentView: View {
             onEdit: { editing = $0 },
             onRestart: start,
             onDelete: { entry in withAnimation { TimeLog.delete(entry, in: context) } },
-            plain: true
+            plain: true,
+            // Only earlier days live on this page, so it's empty on the first day of use.
+            emptyTitle: "Earlier Days Go Here",
+            emptyMessage: "Tomorrow, today moves over to this side.",
+            emptySymbol: "calendar"
         )
         .padding(.top, topPadding)
     }
@@ -251,49 +277,48 @@ struct ContentView: View {
 
     // MARK: - Pills
 
-    /// One row: the activities and "New Activity" scroll sideways, with the settings
-    /// button fixed at the right end.
+    /// The activities, then the + for a new one, then the settings button. One line when they
+    /// fit; otherwise two lines that scroll sideways together.
     private var pills: some View {
-        HStack(spacing: 0) {
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    ForEach(suggestions, id: \.persistentModelID) { category in
-                        CategoryPill(name: category.name, hue: category.hue, emoji: category.emoji) {
-                            start(category)
-                        }
-                        .transition(.scale.combined(with: .opacity))
-                    }
-                    if !isAddingNew {
-                        NewActivityChip { isAddingNew = true }
-                            .transition(.scale.combined(with: .opacity))
-                    }
-                }
+        ScrollView(.horizontal) {
+            // A couple of activities sit on one line; from three on, they share two.
+            TwoLineLayout(spacing: 8, singleLine: suggestions.count < 3) { pillItems }
                 // Room for the pills' press bounce, which the scroll view would clip.
                 .padding(.vertical, 4)
-            }
-            .scrollIndicators(.hidden)
-            .contentMargins(.horizontal, 14, for: .scrollContent)
-            // Pills fade out at the ends instead of being cut off sharply.
-            .mask {
-                HStack(spacing: 0) {
-                    LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)
-                        .frame(width: 14)
-                    Color.black
-                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
-                        .frame(width: 24)
-                }
-            }
-
-            // All activities, to rename, recolor or delete.
-            if !isAddingNew && categories.contains(where: { !$0.isArchived }) {
-                EditActivitiesChip { showCategories = true }
-                    .padding(.leading, 4)
-                    .padding(.trailing, 14)
-                    .transition(.scale.combined(with: .opacity))
+        }
+        .scrollIndicators(.hidden)
+        .contentMargins(.horizontal, 14, for: .scrollContent)
+        // Pills fade out at the panel's edges instead of being cut off sharply.
+        .mask {
+            HStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: 14)
+                Color.black
+                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: 14)
             }
         }
         .padding(.vertical, -4)
         .animation(.spring(response: 0.35, dampingFraction: 0.75), value: suggestions.map(\.persistentModelID))
+    }
+
+    @ViewBuilder
+    private var pillItems: some View {
+        ForEach(suggestions, id: \.persistentModelID) { category in
+            CategoryPill(name: category.name, hue: category.hue, emoji: category.emoji) {
+                start(category)
+            }
+            .transition(.scale.combined(with: .opacity))
+        }
+        if !isAddingNew {
+            NewActivityChip { isAddingNew = true }
+                .transition(.scale.combined(with: .opacity))
+            // All activities, to rename, recolor or delete.
+            if categories.contains(where: { !$0.isArchived }) {
+                EditActivitiesChip { showCategories = true }
+                    .transition(.scale.combined(with: .opacity))
+            }
+        }
     }
 
     // MARK: - Input
@@ -363,4 +388,14 @@ struct ContentView: View {
 #Preview("Idle") {
     ContentView()
         .modelContainer(PreviewData.idleContainer)
+}
+
+#Preview("First log") {
+    ContentView()
+        .modelContainer(PreviewData.newUserContainer)
+}
+
+#Preview("Two activities") {
+    ContentView()
+        .modelContainer(PreviewData.twoActivitiesContainer)
 }

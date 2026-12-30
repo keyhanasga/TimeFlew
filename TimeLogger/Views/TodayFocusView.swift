@@ -17,6 +17,11 @@ struct TodayFocusView: View {
     /// layout switching around (e.g. iPhone Duo folding).
     @Binding var expanded: Set<AnyHashable>
 
+    /// Nothing has ever been logged: the empty screen invites the very first one instead.
+    var neverLogged = false
+    /// Whether there are activities in the panel below to pick from.
+    var hasActivities = true
+
     /// Everything done today for one activity.
     struct Activity: Identifiable {
         let category: LogCategory?
@@ -73,7 +78,10 @@ struct TodayFocusView: View {
         }
         .scrollIndicators(.hidden)
         .overlay {
-            if activities.isEmpty {
+            if activities.isEmpty && neverLogged {
+                FirstLogPrompt(hasActivities: hasActivities)
+                    .transition(.opacity)
+            } else if activities.isEmpty {
                 ContentUnavailableView(
                     "Nothing Yet Today",
                     systemImage: "sun.max",
@@ -285,6 +293,49 @@ private struct ActivityCard: View {
         let start = entry.start.formatted(date: .omitted, time: .shortened)
         guard let end = entry.end else { return start }
         return "\(start) – \(end.formatted(date: .omitted, time: .shortened))"
+    }
+}
+
+/// Before the very first log: a wave, one line on what to do, and an arrow bobbing toward
+/// the start panel below, where the activities are.
+private struct FirstLogPrompt: View {
+    let hasActivities: Bool
+    @State private var bob = false
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Text("👋")
+                .font(.system(size: 56))
+                .rotationEffect(.degrees(bob ? 14 : -8), anchor: .bottomTrailing)
+                .accessibilityHidden(true)
+            Text("Let’s log your first one")
+                .font(Theme.rounded(.title2, weight: .heavy))
+                .foregroundStyle(Theme.ink)
+            Group {
+                if hasActivities {
+                    Text("What are you doing right now? Tap it below and the clock starts.")
+                } else {
+                    Text("What are you doing right now? Tap + below and give it a name.")
+                }
+            }
+            .font(Theme.rounded(.body, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+
+            Image(systemName: "arrow.down")
+                .font(.system(size: 22, weight: .black))
+                .foregroundStyle(Theme.ink.opacity(0.35))
+                .offset(y: bob ? 8 : -2)
+                .padding(.top, 14)
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 40)
+        .frame(maxWidth: 420)
+        .onAppear {
+            withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) { bob = true }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
