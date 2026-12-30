@@ -22,7 +22,9 @@ struct HistorySheet: View {
                 },
                 onDelete: { entry in
                     withAnimation { TimeLog.delete(entry, in: context) }
-                }
+                },
+                // The same quiet rows as beside Today on wide screens.
+                plain: true
             )
             .navigationTitle("History")
             .toolbar {
@@ -85,8 +87,8 @@ struct HistoryList: View {
     /// The just-stopped entry that can still be resumed, if any.
     var resumableID: PersistentIdentifier? = nil
     var onResume: (TimeEntry) -> Void = { _ in }
-    /// A quieter look for beside Today (e.g. on iPhone Duo): rows without card backgrounds,
-    /// and each day's time grouped by activity, most time first.
+    /// The quieter look: rows without card backgrounds, and each day's time grouped by
+    /// activity, most time first.
     var plain = false
 
     /// Merged runs the user has expanded to see their individual parts.
@@ -114,10 +116,14 @@ struct HistoryList: View {
                     ForEach(runs(for: day)) { run in
                         runRow(run)
                             .listRowBackground(rowBackground)
+                            .listRowSeparator(.hidden)
+                            .listRowInsets(rowInsets)
                         if run.isMerged && expanded.contains(run.id) {
                             ForEach(run.entries.reversed(), id: \.persistentModelID) { entry in
                                 partRow(entry)
                                     .listRowBackground(rowBackground)
+                                    .listRowSeparator(.hidden)
+                                    .listRowInsets(rowInsets)
                             }
                         }
                     }
@@ -127,6 +133,10 @@ struct HistoryList: View {
             }
         }
         .scrollContentBackground(.hidden)
+        // Rows sit close together; their own content sets the height.
+        .environment(\.defaultMinListRowHeight, 0)
+        // A clear gap between days, while rows within a day stay close.
+        .listSectionSpacing(24)
         .background(Theme.background)
         .animation(.spring(response: 0.35, dampingFraction: 0.7), value: resumableID)
         .overlay {
@@ -141,6 +151,9 @@ struct HistoryList: View {
     }
 
     private var rowBackground: Color { plain ? .clear : Theme.card }
+
+    /// Tighter than the list's default, so the rows read as one list.
+    private let rowInsets = EdgeInsets(top: 5, leading: 20, bottom: 5, trailing: 20)
 
     /// The day's rows: back-to-back runs, newest first; or in the plain look, one row per
     /// activity with all its sessions, most time first.

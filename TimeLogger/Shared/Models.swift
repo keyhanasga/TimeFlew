@@ -16,6 +16,9 @@ final class LogCategory {
     /// (e.g. on devices without Apple Intelligence).
     var emoji: String = ""
     var createdAt: Date = Date.now
+    /// Deleted from the activities list: no longer suggested, but kept (with its name and
+    /// color) so the history logged under it stays intact. Using the name again brings it back.
+    var isArchived: Bool = false
 
     @Relationship(deleteRule: .cascade, inverse: \TimeEntry.category)
     var entries: [TimeEntry]? = []

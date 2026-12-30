@@ -2,8 +2,8 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-/// The Home Screen widget. Small: the running timer with a stop button, or today's
-/// summary. Medium and large add one-tap start pills.
+/// The Home Screen widget: what's running (or today's total) on top, and the day so far
+/// as a timeline underneath. The layout is the same however many things were done today.
 struct NowWidget: Widget {
     let kind = "NowWidget"
 
@@ -12,8 +12,8 @@ struct NowWidget: Widget {
             NowWidgetView(entry: entry)
         }
         .configurationDisplayName("Time Flew")
-        .description("What's running, where today went, and one tap to start something.")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .description("What's running and how your day went.")
+        .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
 
@@ -22,111 +22,112 @@ struct NowWidgetView: View {
     @Environment(\.widgetFamily) private var family
 
     private var snapshot: WidgetSnapshot { entry.snapshot }
+    private var isSmall: Bool { family == .systemSmall }
 
     var body: some View {
-        content
-            .fontDesign(.rounded)
-            .containerBackground(for: .widget) { background }
-    }
-
-    @ViewBuilder
-    private var content: some View {
-        switch family {
-        case .systemSmall:
+        VStack(alignment: .leading, spacing: 0) {
             if let running = snapshot.running {
-                RunningCardContent(running: running, compact: true)
+                if isSmall {
+                    RunningCard(running: running)
+                } else {
+                    RunningCapsule(running: running)
+                }
             } else {
-                TodaySummary(snapshot: snapshot, date: entry.date, showsIdleNote: true)
+                TodayHeadline(total: snapshot.total(at: entry.date), large: !isSmall)
             }
-        case .systemMedium:
-            HStack(spacing: 12) {
-                if let running = snapshot.running {
-                    RunningCard(running: running)
-                } else {
-                    TodaySummary(snapshot: snapshot, date: entry.date, showsIdleNote: true)
-                }
-                // With nothing to suggest, the card or summary takes the full width.
-                if !snapshot.pills.isEmpty {
-                    PillColumn(pills: Array(snapshot.pills.prefix(3)))
-                        .frame(width: 128)
-                }
-            }
-        default:
-            VStack(alignment: .leading, spacing: 14) {
-                if let running = snapshot.running {
-                    RunningCard(running: running)
-                } else {
-                    IdleCard()
-                }
-                TodaySummary(snapshot: snapshot, date: entry.date, showsIdleNote: false)
-                    .fixedSize(horizontal: false, vertical: true)
-                PillFlow(pills: snapshot.pills)
-            }
+            Spacer(minLength: 8)
+            // While something runs, the total moves down here (there's no room for it in the small widget).
+            DayTimeline(
+                snapshot: snapshot,
+                date: entry.date,
+                showsTotal: snapshot.running != nil && !isSmall,
+                barHeight: isSmall ? 12 : 16
+            )
         }
-    }
-
-    /// The small widget becomes the running card itself; the bigger ones sit on the app background.
-    private var background: Color {
-        if family == .systemSmall, let running = snapshot.running {
-            return Color(categoryHue: running.hue)
-        }
-        return Theme.background
+        .fontDesign(.rounded)
+        .containerBackground(for: .widget) { Theme.background }
     }
 }
 
-// MARK: - Running
+// MARK: - Top
 
-/// The running activity on its own colored card (medium and large widgets).
+/// Medium widget: the running activity as a capsule, its badge and stop button sitting
+/// concentric in the rounded ends.
+private struct RunningCapsule: View {
+    let running: WidgetSnapshot.Running
+
+    var body: some View {
+        let ink = Color(textOnCategoryHue: running.hue)
+        let knob: CGFloat = 44
+        let inset: CGFloat = 8
+        HStack(spacing: 10) {
+            EmojiCircle(emoji: running.emoji, hue: running.hue, size: knob, tile: ink.opacity(0.14))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(running.name)
+                    .font(.system(size: 17, weight: .bold, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                NowLabel()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // Live text reserves a wide frame in widgets; pin it to a fixed, right-aligned width.
+            Text(timerInterval: running.start...Date.distantFuture, countsDown: false)
+                .font(.system(size: 17, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .multilineTextAlignment(.trailing)
+                .lineLimit(1)
+                .frame(width: 76, alignment: .trailing)
+            StopButton(hue: running.hue, size: knob)
+        }
+        .foregroundStyle(ink)
+        .padding(inset)
+        .background(Color(categoryHue: running.hue), in: .capsule)
+    }
+}
+
+/// Small widget: the running activity on a card, name on top and the clock with a stop
+/// button below. The corners curve around the stop button.
 private struct RunningCard: View {
     let running: WidgetSnapshot.Running
 
     var body: some View {
-        RunningCardContent(running: running, compact: false)
-            .padding(14)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(categoryHue: running.hue), in: .rect(cornerRadius: 24))
-    }
-}
-
-/// Like the app's hero card: "Now", the activity, a live timer and a stop button.
-struct RunningCardContent: View {
-    let running: WidgetSnapshot.Running
-    var compact = false
-
-    private var textColor: Color { Color(textOnCategoryHue: running.hue) }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top) {
-                NowLabel()
-                Spacer(minLength: 0)
+        let ink = Color(textOnCategoryHue: running.hue)
+        let knob: CGFloat = 36
+        let inset: CGFloat = 8
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 5) {
                 if !running.emoji.isEmpty {
-                    Text(running.emoji)
-                        .font(.system(size: compact ? 30 : 34))
-                        .rotationEffect(.degrees(-10))
-                        .shadow(color: .black.opacity(0.15), radius: 4, y: 2)
+                    Text(running.emoji).font(.system(size: 16))
                 }
+                Text(running.name)
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
-            Spacer(minLength: 2)
-            Text(running.name)
-                .font(.system(size: compact ? 18 : 20, weight: .heavy, design: .rounded))
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            HStack(alignment: .center, spacing: 6) {
+            .padding(.horizontal, 6)
+            .padding(.top, 4)
+            HStack(spacing: 4) {
                 // Ticks on its own between timeline refreshes.
                 Text(running.start, style: .timer)
-                    .font(.system(size: compact ? 24 : 30, weight: .heavy, design: .rounded))
+                    .font(.system(size: 22, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .lineLimit(1)
-                    .minimumScaleFactor(0.5)
+                    .minimumScaleFactor(0.6)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                StopButton(hue: running.hue, size: compact ? 38 : 42)
+                    .padding(.leading, 6)
+                StopButton(hue: running.hue, size: knob)
             }
         }
-        .foregroundStyle(textColor)
+        .foregroundStyle(ink)
+        .padding(inset)
+        .background(
+            Color(categoryHue: running.hue),
+            in: .rect(cornerRadius: knob / 2 + inset, style: .continuous)
+        )
     }
 }
 
+/// "Now" with a dot, under the running activity's name.
 struct NowLabel: View {
     var body: some View {
         HStack(spacing: 4) {
@@ -136,9 +137,139 @@ struct NowLabel: View {
                 .kerning(1)
         }
         .font(.system(size: 11, weight: .heavy, design: .rounded))
-        .opacity(0.85)
+        .opacity(0.8)
     }
 }
+
+/// While nothing runs: "Today" and the total so far.
+private struct TodayHeadline: View {
+    let total: TimeInterval
+    let large: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Today")
+                .font(.system(size: 13, weight: .heavy, design: .rounded))
+                .foregroundStyle(.secondary)
+            Text(total.shortDuration)
+                .font(.system(size: large ? 30 : 26, weight: .heavy, design: .rounded))
+                .foregroundStyle(Theme.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+        }
+    }
+}
+
+/// The activity's emoji on a soft circle, or a dot in its color when it has none.
+private struct EmojiCircle: View {
+    let emoji: String
+    let hue: Double
+    let size: CGFloat
+    var tile: Color? = nil
+
+    var body: some View {
+        ZStack {
+            Circle().fill(tile ?? Color(categoryHue: hue).opacity(0.18))
+            if emoji.isEmpty {
+                Circle().fill(Color(categoryHue: hue)).frame(width: size * 0.3, height: size * 0.3)
+            } else {
+                Text(emoji).font(.system(size: size * 0.53))
+            }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+// MARK: - Timeline
+
+/// Today as a bar from morning to evening: a colored block for each session where it
+/// happened, the running one growing up to a "now" tick. One session or twenty, it's
+/// the same bar.
+struct DayTimeline: View {
+    let snapshot: WidgetSnapshot
+    let date: Date
+    var showsTotal = false
+    var barHeight: CGFloat = 16
+
+    private struct Block {
+        var hue: Double
+        var start: Date
+        var end: Date
+    }
+
+    var body: some View {
+        let window = window
+        VStack(alignment: .leading, spacing: 5) {
+            if showsTotal {
+                HStack(spacing: 5) {
+                    Text("Today").foregroundStyle(.secondary)
+                    Text(snapshot.total(at: date).shortDuration).foregroundStyle(Theme.ink)
+                }
+                .font(.system(size: 13, weight: .bold, design: .rounded))
+            }
+            GeometryReader { proxy in
+                let width = proxy.size.width
+                let span = window.end.timeIntervalSince(window.start)
+                let x = { (time: Date) -> CGFloat in
+                    width * min(1, max(0, time.timeIntervalSince(window.start) / span))
+                }
+                ZStack(alignment: .leading) {
+                    Rectangle().fill(Theme.ink.opacity(0.07))
+                    ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+                        let start = x(block.start)
+                        Rectangle()
+                            .fill(Color(categoryHue: block.hue))
+                            .frame(width: max(3, x(block.end) - start))
+                            .offset(x: start)
+                    }
+                }
+                .clipShape(.capsule)
+                // The "now" tick pokes out above and below the bar.
+                .overlay(alignment: .leading) {
+                    Capsule()
+                        .fill(Theme.ink)
+                        .frame(width: 2.5, height: barHeight + 8)
+                        .offset(x: min(width - 2.5, max(0, x(date) - 1.25)))
+                }
+            }
+            .frame(height: barHeight)
+            HStack {
+                Text(window.start, format: .dateTime.hour())
+                Spacer()
+                Text(window.end, format: .dateTime.hour())
+            }
+            .font(.system(size: 10, weight: .semibold, design: .rounded))
+            .foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Today, \(snapshot.total(at: date).shortDuration)")
+    }
+
+    /// Finished sessions plus the running one up to now.
+    private var blocks: [Block] {
+        var blocks = snapshot.sessions.map { Block(hue: $0.hue, start: $0.start, end: $0.end) }
+        if let running = snapshot.running {
+            let startOfDay = Calendar.current.startOfDay(for: date)
+            blocks.append(Block(hue: running.hue, start: max(running.start, startOfDay), end: date))
+        }
+        return blocks
+    }
+
+    /// Whole hours from 8 AM (or the first session, if earlier) to 8 PM (or now, if later).
+    private var window: (start: Date, end: Date) {
+        let calendar = Calendar.current
+        let startOfDay = calendar.startOfDay(for: date)
+        let morning = calendar.date(byAdding: .hour, value: 8, to: startOfDay) ?? startOfDay
+        let evening = calendar.date(byAdding: .hour, value: 20, to: startOfDay) ?? date
+        let earliest = blocks.map(\.start).min() ?? morning
+        let first = calendar.dateInterval(of: .hour, for: min(earliest, morning))?.start ?? startOfDay
+        let nextHour = calendar.dateInterval(of: .hour, for: date)?.end ?? date
+        let last = max(nextHour, evening)
+        return (first, last)
+    }
+}
+
+// MARK: - Stop
 
 /// The app's round stop button: a circle in the text color with a square in the activity color.
 struct StopButton: View {
@@ -164,135 +295,12 @@ struct StopButton: View {
     }
 }
 
-// MARK: - Idle
-
-/// The large widget's card while nothing runs.
-private struct IdleCard: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("Nothing running")
-                .font(.system(size: 12, weight: .heavy, design: .rounded))
-                .textCase(.uppercase)
-                .kerning(1)
-                .foregroundStyle(.secondary)
-            Text("What’s next?")
-                .font(.system(size: 30, weight: .heavy, design: .rounded))
-                .foregroundStyle(Theme.ink)
-                .minimumScaleFactor(0.6)
-                .lineLimit(1)
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-        .background(Theme.card, in: .rect(cornerRadius: 24))
-    }
-}
-
-/// "Today", the total so far, and the colored bar of where it went.
-struct TodaySummary: View {
-    let snapshot: WidgetSnapshot
-    let date: Date
-    var showsIdleNote = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Today")
-                .font(.system(size: 13, weight: .heavy, design: .rounded))
-                .foregroundStyle(.secondary)
-            Text(snapshot.total(at: date).shortDuration)
-                .font(.system(size: 26, weight: .heavy, design: .rounded))
-                .foregroundStyle(Theme.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            if showsIdleNote { Spacer(minLength: 0) }
-            WidgetDayBar(segments: snapshot.segments(at: date))
-            if showsIdleNote {
-                Text("Nothing running")
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: showsIdleNote ? .infinity : nil, alignment: .topLeading)
-    }
-}
-
-/// A thin stacked bar of today's time per activity color (an empty track before anything is logged).
-struct WidgetDayBar: View {
-    let segments: [(hue: Double, duration: TimeInterval)]
-
-    var body: some View {
-        GeometryReader { proxy in
-            let total = max(1, segments.reduce(0) { $0 + $1.duration })
-            let spacing: CGFloat = 3
-            let usable = proxy.size.width - spacing * CGFloat(max(0, segments.count - 1))
-            HStack(spacing: spacing) {
-                if segments.isEmpty {
-                    Capsule().fill(.secondary.opacity(0.25))
-                }
-                ForEach(segments, id: \.hue) { segment in
-                    Capsule()
-                        .fill(Color(categoryHue: segment.hue))
-                        .frame(width: max(4, usable * segment.duration / total))
-                }
-            }
-        }
-        .frame(height: 8)
-        .accessibilityHidden(true)
-    }
-}
-
-// MARK: - Pills
-
-/// A colored activity pill that starts its timer right from the widget.
-struct StartPill: View {
-    let pill: WidgetSnapshot.Pill
-    var fillsWidth = false
-
-    var body: some View {
-        Button(intent: StartActivityIntent(name: pill.name)) {
-            Text(pill.title)
-                .font(.system(size: 14, weight: .bold, design: .rounded))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .foregroundStyle(Color(textOnCategoryHue: pill.hue))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .frame(maxWidth: fillsWidth ? .infinity : nil, alignment: .leading)
-                .background(Color(categoryHue: pill.hue), in: .capsule)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Start \(pill.name)")
-    }
-}
-
-/// Up to three pills stacked (medium widget).
-private struct PillColumn: View {
-    let pills: [WidgetSnapshot.Pill]
-
-    var body: some View {
-        VStack(spacing: 8) {
-            ForEach(pills) { StartPill(pill: $0, fillsWidth: true) }
-        }
-        .frame(maxHeight: .infinity)
-    }
-}
-
-/// Pills wrapping like words (large widget).
-private struct PillFlow: View {
-    let pills: [WidgetSnapshot.Pill]
-
-    var body: some View {
-        FlowLayout(spacing: 8) {
-            ForEach(pills) { StartPill(pill: $0) }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-    }
-}
-
 #Preview("Small", as: .systemSmall) {
     NowWidget()
 } timeline: {
     TimerEntry(date: .now, snapshot: .sampleRunning)
     TimerEntry(date: .now, snapshot: .sampleIdle)
+    TimerEntry(date: .now, snapshot: WidgetSnapshot(running: nil, finished: [:]))
 }
 
 #Preview("Medium", as: .systemMedium) {
@@ -300,11 +308,10 @@ private struct PillFlow: View {
 } timeline: {
     TimerEntry(date: .now, snapshot: .sampleRunning)
     TimerEntry(date: .now, snapshot: .sampleIdle)
-}
-
-#Preview("Large", as: .systemLarge) {
-    NowWidget()
-} timeline: {
-    TimerEntry(date: .now, snapshot: .sampleRunning)
-    TimerEntry(date: .now, snapshot: .sampleIdle)
+    // Just one thing today: the same layout, one block.
+    TimerEntry(date: .now, snapshot: WidgetSnapshot(
+        running: WidgetSnapshot.sampleRunning.running,
+        finished: [:]
+    ))
+    TimerEntry(date: .now, snapshot: WidgetSnapshot(running: nil, finished: [:]))
 }

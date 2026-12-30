@@ -146,6 +146,38 @@ struct TimeLogTests {
         #expect(merged.duration() == 100 * 60) // gap not counted
     }
 
+    @Test func deletingActivityKeepsItsHistoryUntilNameIsUsedAgain() throws {
+        let context = try makeContext()
+        let gym = try #require(TimeLog.category(named: "Gym", in: context))
+        let t0 = Date.now.addingTimeInterval(-3600)
+        let entry = TimeLog.start(gym, at: t0, in: context)
+        try context.save()
+
+        TimeLog.archive(gym, in: context)
+        try context.save()
+        #expect(!entry.isRunning)
+        #expect(entry.category?.name == "Gym")
+        let ranked = TimeLog.suggestions(
+            categories: try context.fetch(FetchDescriptor<LogCategory>()),
+            entries: [entry],
+            query: ""
+        )
+        #expect(ranked.isEmpty)
+
+        let back = TimeLog.category(named: "gym", in: context)
+        #expect(back?.persistentModelID == gym.persistentModelID)
+        #expect(gym.isArchived == false)
+    }
+
+    @Test func deletingUnusedActivityRemovesIt() throws {
+        let context = try makeContext()
+        let typo = try #require(TimeLog.category(named: "Wrok", in: context))
+        try context.save()
+        TimeLog.archive(typo, in: context)
+        try context.save()
+        #expect(try context.fetch(FetchDescriptor<LogCategory>()).isEmpty)
+    }
+
     @Test func deletingLastEntryRemovesUnusedCategory() throws {
         let context = try makeContext()
         let typo = try #require(TimeLog.category(named: "Wrok", in: context))

@@ -14,36 +14,22 @@ nonisolated struct WidgetSnapshot: Sendable {
         var title: String { emoji.isEmpty ? name : "\(emoji) \(name)" }
     }
 
-    nonisolated struct Pill: Sendable, Identifiable {
-        var name: String
-        var emoji: String
+    /// One finished session today, for the day timeline.
+    nonisolated struct Session: Sendable {
         var hue: Double
-        var id: String { name }
-
-        var title: String { emoji.isEmpty ? name : "\(emoji) \(name)" }
+        var start: Date
+        var end: Date
     }
 
     var running: Running?
     /// Today's finished time, per activity color.
     var finished: [Double: TimeInterval]
-    /// Top suggestions to start with one tap (the running activity left out).
-    var pills: [Pill]
+    /// Today's finished sessions, oldest first (clipped to today).
+    var sessions: [Session] = []
 
     /// Today's total at `date`, counting the running timer up to then.
     func total(at date: Date) -> TimeInterval {
         finished.values.reduce(0, +) + runningDuration(at: date)
-    }
-
-    /// Today's time per color at `date`, biggest first, for the day bar.
-    func segments(at date: Date) -> [(hue: Double, duration: TimeInterval)] {
-        var totals = finished
-        if let running {
-            totals[running.hue, default: 0] += runningDuration(at: date)
-        }
-        return totals
-            .map { (hue: $0.key, duration: $0.value) }
-            .filter { $0.duration > 0 }
-            .sorted { $0.duration > $1.duration }
     }
 
     private func runningDuration(at date: Date) -> TimeInterval {
@@ -60,13 +46,12 @@ extension WidgetSnapshot {
     @MainActor
     static func load(now: Date = .now) -> WidgetSnapshot {
         let context = ModelContext(AppStore.container)
-        // A couple of months of history is plenty for ranking suggestions.
-        let cutoff = Calendar.current.date(byAdding: .day, value: -60, to: now) ?? now
+        // Only today matters, plus a timer that may have started before midnight.
+        let cutoff = Calendar.current.startOfDay(for: now)
         let entries = (try? context.fetch(FetchDescriptor<TimeEntry>(
             predicate: #Predicate { $0.start >= cutoff || $0.end == nil },
             sortBy: [SortDescriptor(\.start, order: .reverse)]
         ))) ?? []
-        let categories = (try? context.fetch(FetchDescriptor<LogCategory>())) ?? []
 
         let runningEntry = entries.first { $0.isRunning }
         let running = runningEntry.map { entry in
@@ -79,42 +64,44 @@ extension WidgetSnapshot {
         }
 
         var finished: [Double: TimeInterval] = [:]
+        var sessions: [Session] = []
         for entry in entries where !entry.isRunning && Calendar.current.isDate(entry.start, inSameDayAs: now) {
-            finished[entry.category?.hue ?? 0, default: 0] += entry.duration(at: now)
+            let hue = entry.category?.hue ?? 0
+            finished[hue, default: 0] += entry.duration(at: now)
+            if let end = entry.end {
+                sessions.append(Session(hue: hue, start: max(entry.start, cutoff), end: end))
+            }
         }
 
-        let pills = TimeLog.suggestions(
-            categories: categories,
-            entries: entries,
-            query: "",
-            excluding: runningEntry?.category,
-            now: now
+        return WidgetSnapshot(
+            running: running,
+            finished: finished,
+            sessions: sessions.sorted { $0.start < $1.start }
         )
-        .prefix(6)
-        .map { Pill(name: $0.name, emoji: $0.emoji, hue: $0.hue) }
-
-        return WidgetSnapshot(running: running, finished: finished, pills: Array(pills))
     }
 
-    /// Made-up data for the widget gallery and previews.
-    nonisolated static let sampleRunning = WidgetSnapshot(
-        running: Running(name: "Coffee", emoji: "☕️", hue: 1.0 / 12, start: .now.addingTimeInterval(-1_200)),
-        finished: [0: 8_400, 7.0 / 12: 2_700, 4.0 / 12: 1_800],
-        pills: [
-            Pill(name: "Work", emoji: "💻", hue: 0),
-            Pill(name: "Gym", emoji: "🏋️", hue: 4.0 / 12),
-            Pill(name: "Reading", emoji: "📚", hue: 9.0 / 12),
-            Pill(name: "Email", emoji: "📧", hue: 7.0 / 12),
-            Pill(name: "Walk", emoji: "🚶", hue: 10.0 / 12),
-            Pill(name: "Cooking", emoji: "🍳", hue: 2.0 / 12),
-        ]
-    )
+    /// Made-up data for the widget gallery and previews: a morning of work, email and gym,
+    /// and coffee for the last 20 minutes.
+    nonisolated static var sampleRunning: WidgetSnapshot {
+        let now = Date.now
+        func ago(_ minutes: Double) -> Date { now.addingTimeInterval(-minutes * 60) }
+        return WidgetSnapshot(
+            running: Running(name: "Coffee", emoji: "☕️", hue: 1.0 / 12, start: ago(20)),
+            finished: [0: 8_400, 7.0 / 12: 2_700, 4.0 / 12: 1_800],
+            sessions: [
+                Session(hue: 0, start: ago(300), end: ago(220)),
+                Session(hue: 7.0 / 12, start: ago(210), end: ago(165)),
+                Session(hue: 0, start: ago(160), end: ago(100)),
+                Session(hue: 4.0 / 12, start: ago(70), end: ago(40)),
+            ]
+        )
+    }
 
-    nonisolated static let sampleIdle = WidgetSnapshot(
-        running: nil,
-        finished: sampleRunning.finished,
-        pills: [Pill(name: "Coffee", emoji: "☕️", hue: 1.0 / 12)] + sampleRunning.pills.prefix(5)
-    )
+    nonisolated static var sampleIdle: WidgetSnapshot {
+        var snapshot = sampleRunning
+        snapshot.running = nil
+        return snapshot
+    }
 }
 
 nonisolated struct TimerEntry: TimelineEntry {
@@ -145,19 +132,19 @@ nonisolated struct TimerProvider: TimelineProvider {
             let calendar = Calendar.current
             let midnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
 
-            // The live timer ticks by itself, but today's total and the day bar only change
+            // The live timer ticks by itself, but today's total and the timeline only change
             // with new entries, so while something runs refresh them every 5 minutes.
             // Everything starts over at midnight. Starting or stopping reloads right away.
+            // Idle, it still moves along hourly so the timeline's "now" stays roughly right.
             var dates = [now]
-            if snapshot.running != nil {
-                for step in 1...24 {
-                    let date = now.addingTimeInterval(Double(step) * 300)
-                    guard date < midnight else { break }
-                    dates.append(date)
-                }
+            let step: TimeInterval = snapshot.running != nil ? 300 : 3600
+            for index in 1...24 {
+                let date = now.addingTimeInterval(Double(index) * step)
+                guard date < midnight else { break }
+                dates.append(date)
             }
             let entries = dates.map { TimerEntry(date: $0, snapshot: snapshot) }
-            let next = snapshot.running == nil ? midnight : min(midnight, now.addingTimeInterval(2 * 3600))
+            let next = min(midnight, now.addingTimeInterval(24 * step))
             completion(Timeline(entries: entries, policy: .after(next)))
         }
     }

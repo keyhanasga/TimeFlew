@@ -34,7 +34,7 @@ struct NewActivityChip: View {
 
     var body: some View {
         Button(action: action) {
-            Label("New", systemImage: "plus")
+            Label("New Activity", systemImage: "plus")
                 .labelStyle(.titleAndIcon)
                 .lineLimit(1)
                 .font(Theme.rounded(.body, weight: .bold))
@@ -47,6 +47,25 @@ struct NewActivityChip: View {
         }
         .buttonStyle(BouncyButtonStyle())
         .accessibilityLabel("New activity")
+    }
+}
+
+/// A round chip beside "New Activity" that opens the list of activities to edit.
+struct EditActivitiesChip: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "gearshape.fill")
+                .font(Theme.rounded(.body, weight: .bold))
+                .foregroundStyle(.secondary)
+                // As tall as the pills beside it.
+                .padding(10)
+                .background(Theme.ink.opacity(0.07), in: .circle)
+                .contentShape(.circle)
+        }
+        .buttonStyle(BouncyButtonStyle())
+        .accessibilityLabel("Edit activities")
     }
 }
 

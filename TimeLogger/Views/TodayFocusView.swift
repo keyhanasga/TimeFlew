@@ -183,7 +183,8 @@ private struct ActivityCard: View {
                         Text(activity.finishedTotal.compactDuration)
                     }
                 }
-                .font(.system(size: 24, weight: .heavy, design: .rounded).monospacedDigit())
+                // Same type as the name beside it.
+                .font(Theme.rounded(.title3, weight: .bold).monospacedDigit())
                 .lineLimit(1)
                 .fixedSize()
                 .transition(.opacity)
@@ -288,7 +289,8 @@ private struct ActivityCard: View {
 }
 
 /// The activity's emoji on a soft tile, or a dot in its color when it has none.
-private struct EmojiBadge: View {
+/// Used wherever an activity is listed, so it looks the same everywhere.
+struct EmojiBadge: View {
     let category: LogCategory?
     let size: CGFloat
     /// The tile behind the emoji; a light tint of the activity's color by default.

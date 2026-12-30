@@ -11,6 +11,7 @@ struct ContentView: View {
     @State private var query = ""
     @State private var editing: TimeEntry?
     @State private var showHistory = false
+    @State private var showCategories = false
     /// The current top safe-area inset; it changes with the display and orientation.
     @State private var topInset: CGFloat = 0
     /// The current bottom safe-area inset; zero on the Mac, where there's no home indicator.
@@ -126,6 +127,10 @@ struct ContentView: View {
             await CategoryEmoji.assignMissing(to: categories)
         }
         .sheet(item: $editing) { EntryEditorView(entry: $0) }
+        .sheet(isPresented: $showCategories) {
+            CategoriesView()
+                .presentationDetents([.medium, .large])
+        }
         .sheet(isPresented: $showHistory) {
             HistorySheet(onRestart: start)
                 .presentationDetents([.medium, .large])
@@ -218,13 +223,6 @@ struct ContentView: View {
     /// One panel for starting something: suggestions and a "New" chip that opens a name field.
     private var starter: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Start something")
-                .font(Theme.rounded(.caption, weight: .heavy))
-                .textCase(.uppercase)
-                .kerning(1)
-                .foregroundStyle(.secondary)
-                .padding(.leading, 4)
-
             // Left out when empty, so it doesn't leave a double gap above the field.
             if !suggestions.isEmpty || !isAddingNew {
                 pills
@@ -262,6 +260,11 @@ struct ContentView: View {
             if !isAddingNew {
                 NewActivityChip { isAddingNew = true }
                     .transition(.scale.combined(with: .opacity))
+                // All activities, to rename, recolor or delete.
+                if categories.contains(where: { !$0.isArchived }) {
+                    EditActivitiesChip { showCategories = true }
+                        .transition(.scale.combined(with: .opacity))
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -25,6 +25,8 @@ enum TimeLog {
         let all = (try? context.fetch(FetchDescriptor<LogCategory>())) ?? []
         let key = SuggestionEngine.normalize(name)
         if let existing = all.first(where: { SuggestionEngine.normalize($0.name) == key }) {
+            // Using a deleted activity's name again brings it back, history and all.
+            existing.isArchived = false
             return existing
         }
 
@@ -90,6 +92,21 @@ enum TimeLog {
         }
     }
 
+    /// Takes an activity out of the lists without touching its history (stopping it first
+    /// if it's running). Nothing logged under it is lost.
+    static func archive(_ category: LogCategory, in context: ModelContext) {
+        for entry in runningEntries(in: context)
+        where entry.category?.persistentModelID == category.persistentModelID {
+            stop(entry, in: context)
+        }
+        if (category.entries ?? []).isEmpty {
+            // No history to keep.
+            context.delete(category)
+        } else {
+            category.isArchived = true
+        }
+    }
+
     static func runningEntries(in context: ModelContext) -> [TimeEntry] {
         let descriptor = FetchDescriptor<TimeEntry>(predicate: #Predicate { $0.end == nil })
         return (try? context.fetch(descriptor)) ?? []
@@ -111,7 +128,8 @@ enum TimeLog {
         let scores = SuggestionEngine.scores(for: records, now: now)
 
         let candidates = categories.compactMap { category -> (LogCategory, Int, Double)? in
-            guard category.persistentModelID != running?.persistentModelID,
+            guard !category.isArchived,
+                  category.persistentModelID != running?.persistentModelID,
                   let rank = SuggestionEngine.matchRank(name: category.name, query: query)
             else { return nil }
             return (category, rank, scores[category.persistentModelID] ?? 0)
