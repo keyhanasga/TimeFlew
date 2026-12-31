@@ -50,6 +50,9 @@ struct TwoLineLayout: Layout {
     var spacing: CGFloat = 8
     /// Keeps everything on one line.
     var singleLine = false
+    /// How far the strip has been scrolled, `0...1`. The shorter line slides along with it,
+    /// starting flush left with the longer one and ending flush right.
+    var scrollProgress: CGFloat = 0
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let lines = arrange(subviews)
@@ -60,8 +63,11 @@ struct TwoLineLayout: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var y = bounds.minY
-        for line in arrange(subviews) where !line.indices.isEmpty {
-            var x = bounds.minX
+        let lines = arrange(subviews)
+        let longest = lines.map(\.width).max() ?? 0
+        let progress = min(1, max(0, scrollProgress))
+        for line in lines where !line.indices.isEmpty {
+            var x = bounds.minX + (longest - line.width) * progress
             for index in line.indices {
                 let size = subviews[index].sizeThatFits(.unspecified)
                 subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
@@ -98,6 +104,41 @@ struct TwoLineLayout: Layout {
                 width: width(range),
                 height: sizes[range].map(\.height).max() ?? 0
             )
+        }
+    }
+}
+
+/// A sideways-scrolling `TwoLineLayout` whose shorter line drifts along as it scrolls, so both
+/// lines end flush right once scrolled to the end. Its own view, so following the scroll only
+/// redraws the strip, not the screen around it.
+struct TwoLineScroller<Content: View>: View {
+    var spacing: CGFloat = 8
+    var singleLine = false
+    /// Space before the first item and after the last, inside the scrolling area.
+    var margin: CGFloat = 0
+    @ViewBuilder var content: Content
+
+    @State private var progress: CGFloat = 0
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            TwoLineLayout(spacing: spacing, singleLine: singleLine, scrollProgress: progress) { content }
+                // Room for the pills' press bounce, which the scroll view would clip.
+                .padding(.vertical, 4)
+                // Plain padding rather than content margins, so the strip simply runs from the
+                // scroll view's left edge (at the start) to its right edge (at the end), with no
+                // insets to account for.
+                .padding(.horizontal, margin)
+                .onGeometryChange(for: CGFloat.self) { proxy in
+                    let frame = proxy.frame(in: .scrollView)
+                    let visibleWidth = proxy.bounds(of: .scrollView)?.width ?? frame.width
+                    let travel = frame.width - visibleWidth
+                    // 0 when it all fits and nothing scrolls.
+                    guard travel > 1 else { return 0 }
+                    return min(1, max(0, -frame.minX / travel))
+                } action: { newValue in
+                    progress = newValue
+                }
         }
     }
 }

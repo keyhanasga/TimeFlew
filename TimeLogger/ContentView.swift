@@ -316,16 +316,12 @@ struct ContentView: View {
     // MARK: - Pills
 
     /// The activities, then the + for a new one, then the settings button. One line when they
-    /// fit; otherwise two lines that scroll sideways together.
+    /// fit; otherwise two lines that scroll sideways together, the shorter one drifting along so
+    /// both end flush right.
     private var pills: some View {
-        ScrollView(.horizontal) {
-            // A couple of activities sit on one line; from three on, they share two.
-            TwoLineLayout(spacing: 8, singleLine: suggestions.count < 3) { pillItems }
-                // Room for the pills' press bounce, which the scroll view would clip.
-                .padding(.vertical, 4)
-        }
+        // A couple of activities sit on one line; from three on, they share two.
+        TwoLineScroller(spacing: 8, singleLine: suggestions.count < 3, margin: 14) { pillItems }
         .scrollIndicators(.hidden)
-        .contentMargins(.horizontal, 14, for: .scrollContent)
         // Pills fade out at the panel's edges instead of being cut off sharply.
         .mask {
             HStack(spacing: 0) {
