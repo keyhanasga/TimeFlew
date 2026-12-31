@@ -72,24 +72,10 @@ enum TimeLog {
         entry.end = nil
     }
 
-    /// Deletes an entry, and its category too if nothing else uses it
-    /// (so typos don't linger in suggestions).
+    /// Deletes an entry. Its activity stays, even with nothing logged under it;
+    /// activities are only removed from the Activities screen.
     static func delete(_ entry: TimeEntry, in context: ModelContext) {
-        let category = entry.category
         context.delete(entry)
-        if let category {
-            removeIfUnused(category, ignoring: entry, in: context)
-        }
-    }
-
-    /// Deletes `category` when no entry (other than `ignoring`) belongs to it.
-    static func removeIfUnused(_ category: LogCategory, ignoring entry: TimeEntry? = nil, in context: ModelContext) {
-        let remaining = (category.entries ?? []).filter {
-            $0.persistentModelID != entry?.persistentModelID && !$0.isDeleted
-        }
-        if remaining.isEmpty {
-            context.delete(category)
-        }
     }
 
     /// Takes an activity out of the lists without touching its history (stopping it first

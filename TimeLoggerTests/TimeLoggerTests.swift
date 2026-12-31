@@ -178,21 +178,18 @@ struct TimeLogTests {
         #expect(try context.fetch(FetchDescriptor<LogCategory>()).isEmpty)
     }
 
-    @Test func deletingLastEntryRemovesUnusedCategory() throws {
+    @Test func deletingLastEntryKeepsCategory() throws {
         let context = try makeContext()
-        let typo = try #require(TimeLog.category(named: "Wrok", in: context))
         let work = try #require(TimeLog.category(named: "Work", in: context))
         let t0 = Date.now.addingTimeInterval(-600)
-        let typoEntry = TimeEntry(category: typo, start: t0, end: t0.addingTimeInterval(60))
-        let a = TimeEntry(category: work, start: t0, end: t0.addingTimeInterval(60))
-        let b = TimeEntry(category: work, start: t0, end: t0.addingTimeInterval(120))
-        [typoEntry, a, b].forEach(context.insert)
+        let entry = TimeEntry(category: work, start: t0, end: t0.addingTimeInterval(60))
+        context.insert(entry)
         try context.save()
 
-        TimeLog.delete(typoEntry, in: context)
-        TimeLog.delete(a, in: context)
+        TimeLog.delete(entry, in: context)
         try context.save()
 
+        #expect(try context.fetch(FetchDescriptor<TimeEntry>()).isEmpty)
         let names = try context.fetch(FetchDescriptor<LogCategory>()).map(\.name)
         #expect(names == ["Work"])
     }

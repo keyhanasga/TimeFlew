@@ -192,16 +192,11 @@ struct EntryEditorView: View {
 
     private func save() {
         guard let category = TimeLog.category(named: trimmedName, in: context) else { return }
-        let previous = entry.category
         entry.category = category
         // Only touch the end when the duration was actually changed, so untouched
         // entries keep their exact seconds.
         if durationChanged {
             entry.end = entry.start.addingTimeInterval(TimeInterval((hours * 60 + minutes) * 60))
-        }
-        // Renaming may leave the old name unused; drop it so it stops being suggested.
-        if let previous, previous.persistentModelID != category.persistentModelID {
-            TimeLog.removeIfUnused(previous, ignoring: entry, in: context)
         }
         dismiss()
     }
