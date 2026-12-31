@@ -255,17 +255,26 @@ struct DayTimeline: View {
         return blocks
     }
 
-    /// Whole hours from 8 AM (or the first session, if earlier) to 8 PM (or now, if later).
+    /// Whole hours fitted to today's sessions: from the hour the first one started (7:34 → 7:00)
+    /// to an hour or so past the last one's end, rounded to the nearest hour plus one
+    /// (18:25 → 19:00, 19:43 → 21:00). 6:00 to 18:00 while nothing is logged yet.
     private var window: (start: Date, end: Date) {
+        Self.window(for: blocks.map { ($0.start, $0.end) }, on: date)
+    }
+
+    static func window(for sessions: [(start: Date, end: Date)], on date: Date) -> (start: Date, end: Date) {
         let calendar = Calendar.current
         let startOfDay = calendar.startOfDay(for: date)
-        let morning = calendar.date(byAdding: .hour, value: 8, to: startOfDay) ?? startOfDay
-        let evening = calendar.date(byAdding: .hour, value: 20, to: startOfDay) ?? date
-        let earliest = blocks.map(\.start).min() ?? morning
-        let first = calendar.dateInterval(of: .hour, for: min(earliest, morning))?.start ?? startOfDay
-        let nextHour = calendar.dateInterval(of: .hour, for: date)?.end ?? date
-        let last = max(nextHour, evening)
-        return (first, last)
+        let hour = { (hours: Double) in startOfDay.addingTimeInterval(hours * 3600) }
+        guard let earliest = sessions.map(\.start).min(),
+              let latest = sessions.map(\.end).max()
+        else { return (hour(6), hour(18)) }
+
+        let first = calendar.dateInterval(of: .hour, for: max(earliest, startOfDay))?.start ?? startOfDay
+        let latestHours = latest.timeIntervalSince(startOfDay) / 3600
+        let last = hour(min(24, (latestHours - 0.5).rounded(.up) + 1))
+        // At least an hour wide, e.g. right after starting at 23:50.
+        return (first, max(last, first.addingTimeInterval(3600)))
     }
 }
 
