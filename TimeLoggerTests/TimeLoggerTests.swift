@@ -178,6 +178,90 @@ struct TimeLogTests {
         #expect(try context.fetch(FetchDescriptor<LogCategory>()).isEmpty)
     }
 
+    @Test func backdatingMovesTheSwitchPoint() throws {
+        let context = try makeContext()
+        let work = try #require(TimeLog.category(named: "Work", in: context))
+        let lunch = try #require(TimeLog.category(named: "Lunch", in: context))
+        let noon = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: .now)!
+        let workEntry = TimeLog.start(work, at: noon.addingTimeInterval(-3600), in: context)
+        let lunchEntry = TimeLog.start(lunch, at: noon, in: context)
+
+        TimeLog.backdate(lunchEntry, by: 600, in: context)
+        TimeLog.backdate(lunchEntry, by: 300, in: context)
+
+        #expect(lunchEntry.start == noon.addingTimeInterval(-900))
+        #expect(workEntry.end == lunchEntry.start)
+    }
+
+    @Test func backdatingPastTheSwitchedFromEntryRemovesIt() throws {
+        let context = try makeContext()
+        let work = try #require(TimeLog.category(named: "Work", in: context))
+        let lunch = try #require(TimeLog.category(named: "Lunch", in: context))
+        let noon = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: .now)!
+        let workEntry = TimeLog.start(work, at: noon.addingTimeInterval(-180), in: context)
+        let lunchEntry = TimeLog.start(lunch, at: noon, in: context)
+        try context.save()
+
+        TimeLog.backdate(lunchEntry, by: 1800, in: context)
+        TimeLog.removeEmpty([workEntry], in: context)
+        try context.save()
+
+        // Only as far back as Work started; Work had no time left, so it's gone.
+        #expect(lunchEntry.start == noon.addingTimeInterval(-180))
+        #expect(try context.fetch(FetchDescriptor<TimeEntry>()).count == 1)
+    }
+
+    @Test func backdatingFillsTheGapThenTrimsTheEntryBefore() throws {
+        let context = try makeContext()
+        let work = try #require(TimeLog.category(named: "Work", in: context))
+        let gym = try #require(TimeLog.category(named: "Gym", in: context))
+        let noon = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: .now)!
+        // Stopped 10 minutes before starting Gym.
+        let workEntry = TimeEntry(category: work, start: noon.addingTimeInterval(-3600), end: noon.addingTimeInterval(-600))
+        context.insert(workEntry)
+        let gymEntry = TimeLog.start(gym, at: noon, in: context)
+
+        // Within the gap: Work is untouched.
+        TimeLog.backdate(gymEntry, by: 300, in: context)
+        #expect(gymEntry.start == noon.addingTimeInterval(-300))
+        #expect(workEntry.end == noon.addingTimeInterval(-600))
+
+        // Past it: Work ends when Gym starts.
+        TimeLog.backdate(gymEntry, by: 1500, in: context)
+        #expect(gymEntry.start == noon.addingTimeInterval(-1800))
+        #expect(workEntry.end == noon.addingTimeInterval(-1800))
+    }
+
+    @Test func backdatingSwallowsAMisTap() throws {
+        let context = try makeContext()
+        let work = try #require(TimeLog.category(named: "Work", in: context))
+        let gym = try #require(TimeLog.category(named: "Gym", in: context))
+        let lunch = try #require(TimeLog.category(named: "Lunch", in: context))
+        let noon = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: .now)!
+        let workEntry = TimeLog.start(work, at: noon.addingTimeInterval(-3600), in: context)
+        let misTap = TimeLog.start(gym, at: noon.addingTimeInterval(-5), in: context)  // Oops.
+        let lunchEntry = TimeLog.start(lunch, at: noon, in: context)
+        try context.save()
+
+        #expect(TimeLog.earliestStart(for: lunchEntry, in: context) == workEntry.start)
+        TimeLog.backdate(lunchEntry, by: 600, in: context)
+        TimeLog.removeEmpty([misTap, workEntry], in: context)
+        try context.save()
+
+        #expect(lunchEntry.start == noon.addingTimeInterval(-600))
+        #expect(workEntry.end == lunchEntry.start)
+        #expect(try context.fetch(FetchDescriptor<TimeEntry>()).count == 2)
+    }
+
+    @Test func backdatingStopsAtMidnight() throws {
+        let context = try makeContext()
+        let gym = try #require(TimeLog.category(named: "Gym", in: context))
+        let midnight = Calendar.current.startOfDay(for: .now)
+        let early = TimeLog.start(gym, at: midnight.addingTimeInterval(120), in: context)
+        TimeLog.backdate(early, by: 600, in: context)
+        #expect(early.start == midnight)
+    }
+
     @Test func deletingLastEntryKeepsCategory() throws {
         let context = try makeContext()
         let work = try #require(TimeLog.category(named: "Work", in: context))

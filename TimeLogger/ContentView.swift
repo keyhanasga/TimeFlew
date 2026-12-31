@@ -29,6 +29,30 @@ struct ContentView: View {
     /// Set once the welcome has been shown (or wasn't needed), so it never comes back.
     @AppStorage("hasSeenOnboarding") private var hasSeenOnboarding = false
     @State private var showOnboarding = false
+    /// Right after starting something: offers to move its start back a few minutes, for when
+    /// it was actually started a bit earlier. Goes away by itself after a few seconds.
+    @State private var backdateOffer: BackdateOffer?
+
+    struct BackdateOffer: Equatable {
+        /// The entry itself: a new entry's persistent ID is temporary and changes on its first save.
+        let entry: TimeEntry
+        /// When it was started, before any moving back.
+        let originalStart: Date
+        /// How far back it can go, fixed when offered so it doesn't creep back as earlier
+        /// entries shrink.
+        let earliest: Date
+        /// The entries before it that moving back may shorten, with their original ends, for undo.
+        let earlier: [Snapshot]
+        /// "Started earlier?" was tapped and the −5 min button is out.
+        var isAdjusting = false
+        /// Changes with every tap, so the offer stays up a while longer each time.
+        var taps = 0
+
+        struct Snapshot: Equatable {
+            let entry: TimeEntry
+            let end: Date?
+        }
+    }
 
     /// Snappy spring with a little overshoot, used for starting and stopping.
     private let bounce = Animation.spring(response: 0.45, dampingFraction: 0.72)
@@ -75,6 +99,18 @@ struct ContentView: View {
     private var bottomPadding: CGFloat { max(8, 20 - bottomInset) }
 
     var body: some View {
+        layout
+            .task(id: backdateOffer) {
+                // Gone a few seconds after starting (or after the last tap on it).
+                guard backdateOffer != nil else { return }
+                try? await Task.sleep(for: .seconds(10))
+                guard !Task.isCancelled else { return }
+                withAnimation(.snappy) { endBackdateOffer() }
+            }
+            .sensoryFeedback(.increase, trigger: backdateOffer?.taps) { old, new in (new ?? 0) > (old ?? 0) }
+    }
+
+    private var layout: some View {
         Group {
             if let fold, fold.width >= fold.height {
                 // iPhone Duo folded like a laptop: today above the fold, starting below it.
@@ -139,6 +175,7 @@ struct ContentView: View {
         .onChange(of: scenePhase) { _, phase in
             // Edits, deletes and new emoji since the last start/stop show up in widgets.
             guard phase == .background else { return }
+            endBackdateOffer()
             Task { await TimerSync.timerChanged(in: context) }
         }
         .task(id: categories.filter(\.emoji.isEmpty).map(\.persistentModelID)) {
@@ -189,7 +226,8 @@ struct ContentView: View {
                 onDelete: { entry in TimeLog.delete(entry, in: context) },
                 expanded: $expandedActivities,
                 neverLogged: entries.isEmpty,
-                hasActivities: !suggestions.isEmpty
+                hasActivities: !suggestions.isEmpty,
+                startedEarlier: startedEarlier
             )
             .scrollDismissesKeyboard(.immediately)
         }
@@ -359,12 +397,82 @@ struct ContentView: View {
     // MARK: - Actions
 
     private func start(_ category: LogCategory) {
+        endBackdateOffer()
+        var started: TimeEntry?
         withAnimation(bounce) {
-            TimeLog.start(category, in: context)
+            started = TimeLog.start(category, in: context)
             query = ""
             isAddingNew = false
         }
         fieldFocused = false
+        // Offer to move the start back, unless there's no room (just after midnight, or
+        // right after starting the previous entry).
+        guard let started else { return }
+        let earliest = TimeLog.earliestStart(for: started, in: context)
+        guard earliest <= started.start.addingTimeInterval(-60) else { return }
+        let earlier = TimeLog.earlier(than: started, in: context)
+            .filter { ($0.end ?? .distantPast) > earliest }
+            .map { BackdateOffer.Snapshot(entry: $0, end: $0.end) }
+        backdateOffer = BackdateOffer(entry: started, originalStart: started.start, earliest: earliest, earlier: earlier)
+    }
+
+    /// Moving the start back always goes in steps of exactly this, so the clock reads 5:00, 10:00, …
+    private static let backdateStep: TimeInterval = 5 * 60
+
+    /// Whether another full step still fits before the offer's limit.
+    private func canStepBack(_ running: TimeEntry, _ offer: BackdateOffer) -> Bool {
+        running.start.addingTimeInterval(-Self.backdateStep) >= offer.earliest
+    }
+
+    /// What the running card shows for moving its start back; nil when not on offer.
+    private var startedEarlier: TodayFocusView.StartedEarlier? {
+        guard let backdateOffer, let running, running === backdateOffer.entry else { return nil }
+        return TodayFocusView.StartedEarlier(
+            isAdjusting: backdateOffer.isAdjusting,
+            minutes: Int((backdateOffer.originalStart.timeIntervalSince(running.start) / 60).rounded()),
+            canStepBack: canStepBack(running, backdateOffer),
+            onOpen: {
+                withAnimation(.snappy) {
+                    self.backdateOffer?.isAdjusting = true
+                    self.backdateOffer?.taps += 1
+                }
+            },
+            onStepBack: stepBack,
+            onUndo: undoBackdate,
+            onDone: { withAnimation(.snappy) { endBackdateOffer() } }
+        )
+    }
+
+    /// Moves the just-started entry's start back 5 minutes.
+    private func stepBack() {
+        guard let running, let offer = backdateOffer, running === offer.entry,
+              canStepBack(running, offer) else { return }
+        withAnimation(.snappy) {
+            TimeLog.backdate(running, by: Self.backdateStep, in: context)
+            backdateOffer?.taps += 1
+        }
+        // The Live Activity and widgets count from the new start.
+        Task { await TimerSync.timerChanged(in: context) }
+    }
+
+    /// Puts the start, and the ends of the entries before it, back as they were.
+    private func undoBackdate() {
+        guard let backdateOffer else { return }
+        withAnimation(.snappy) {
+            backdateOffer.entry.start = backdateOffer.originalStart
+            for snapshot in backdateOffer.earlier {
+                snapshot.entry.end = snapshot.end
+            }
+            self.backdateOffer?.taps += 1
+        }
+        Task { await TimerSync.timerChanged(in: context) }
+    }
+
+    /// Takes the offer away, clearing out entries that moving back left with no time.
+    private func endBackdateOffer() {
+        guard let backdateOffer else { return }
+        TimeLog.removeEmpty(backdateOffer.earlier.map(\.entry), in: context)
+        self.backdateOffer = nil
     }
 
     /// Uses an existing activity if the name matches (ignoring case), otherwise creates one.
@@ -374,6 +482,7 @@ struct ContentView: View {
     }
 
     private func stop() {
+        endBackdateOffer()
         withAnimation(bounce) {
             TimeLog.stopRunning(in: context)
         }

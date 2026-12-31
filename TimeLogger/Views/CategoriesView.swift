@@ -262,7 +262,7 @@ struct CategoryEditorView: View {
         .background(Color(categoryHue: hue), in: .rect(cornerRadius: 30, style: .continuous))
     }
 
-    /// The twelve activity colors.
+    /// The activity colors, three rows of six.
     private var palette: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 6), spacing: 12) {
             ForEach(CategoryPalette.hues, id: \.self) { option in

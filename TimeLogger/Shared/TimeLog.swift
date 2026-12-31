@@ -72,6 +72,45 @@ enum TimeLog {
         entry.end = nil
     }
 
+    /// Finished entries that started before `entry`, latest-ending first.
+    static func earlier(than entry: TimeEntry, in context: ModelContext) -> [TimeEntry] {
+        // Filtered here rather than in a predicate, so just-made, unsaved changes count too.
+        ((try? context.fetch(FetchDescriptor<TimeEntry>())) ?? [])
+            .filter { $0 !== entry && !$0.isDeleted && $0.end != nil && $0.start < entry.start }
+            .sorted { ($0.end ?? .distantPast) > ($1.end ?? .distantPast) }
+    }
+
+    /// How far back `entry` can start: no earlier than midnight, nor than the start of the
+    /// last real entry before it (whose end gets pushed back along the way). Entries of under
+    /// a minute in between, usually a mis-tap, don't stop it; they get swallowed.
+    static func earliestStart(for entry: TimeEntry, in context: ModelContext) -> Date {
+        let midnight = Calendar.current.startOfDay(for: entry.start)
+        let lastReal = earlier(than: entry, in: context).first { $0.duration() >= 60 }
+        return max(midnight, lastReal?.start ?? midnight)
+    }
+
+    /// Moves `entry`'s start back by `interval` (as far as `earliestStart` allows). Any gap
+    /// before it fills first; past that, earlier entries end sooner, so nothing overlaps.
+    /// One left with no time at all stays (so it can be undone) until `removeEmpty` clears it.
+    static func backdate(_ entry: TimeEntry, by interval: TimeInterval, in context: ModelContext) {
+        let newStart = max(entry.start.addingTimeInterval(-interval), earliestStart(for: entry, in: context))
+        guard newStart < entry.start else { return }
+        for other in earlier(than: entry, in: context) {
+            guard let end = other.end, end > newStart else { break }
+            other.end = max(newStart, other.start)
+        }
+        entry.start = newStart
+    }
+
+    /// Deletes those of `entries` left with no time at all, e.g. by `backdate`.
+    static func removeEmpty(_ entries: [TimeEntry], in context: ModelContext) {
+        for entry in entries where !entry.isDeleted {
+            if let end = entry.end, end <= entry.start {
+                context.delete(entry)
+            }
+        }
+    }
+
     /// Deletes an entry. Its activity stays, even with nothing logged under it;
     /// activities are only removed from the Activities screen.
     static func delete(_ entry: TimeEntry, in context: ModelContext) {
