@@ -12,7 +12,7 @@ struct TimerLiveActivity: Widget {
             // Filled with the activity's color while running; once stopped, a plain card
             // like the app's stopped activities.
             let state = context.state
-            LiveTimerView(state: state)
+            FamilyAwareTimerView(state: state)
                 .activityBackgroundTint(state.isRunning ? Color(categoryHue: state.hue) : Theme.card)
                 .activitySystemActionForegroundColor(state.isRunning ? Color(textOnCategoryHue: state.hue) : Theme.ink)
         } dynamicIsland: { context in
@@ -57,6 +57,60 @@ struct TimerLiveActivity: Widget {
             }
             .keylineTint(color)
         }
+        // A layout of its own for Apple Watch's Smart Stack (and CarPlay). Its buttons run
+        // on the iPhone, so the watch always shows exactly what the phone does.
+        .supplementalActivityFamilies([.small])
+    }
+}
+
+/// The Lock Screen card on iPhone; the compact watch card in the Smart Stack.
+private struct FamilyAwareTimerView: View {
+    let state: TimerActivityAttributes.ContentState
+    @Environment(\.activityFamily) private var family
+
+    var body: some View {
+        switch family {
+        case .small: WatchTimerView(state: state)
+        default: LiveTimerView(state: state)
+        }
+    }
+}
+
+/// The watch's Smart Stack card: name on top, then the clock (or, once stopped, today's
+/// total) beside a stop or play button. Filled with the activity's color while running.
+private struct WatchTimerView: View {
+    let state: TimerActivityAttributes.ContentState
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(state.emoji.isEmpty ? state.name : "\(state.emoji) \(state.name)")
+                .font(.system(size: 15, weight: .heavy, design: .rounded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            HStack(alignment: .center, spacing: 8) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Clock(state: state)
+                        .font(.system(size: 26, weight: .heavy, design: .rounded))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .opacity(state.isRunning ? 1 : 0.6)
+                    if !state.isRunning {
+                        Text("Stopped · today")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .opacity(0.75)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                ActionButton(state: state, size: 40)
+            }
+        }
+        .foregroundStyle(state.isRunning ? Color(textOnCategoryHue: state.hue) : Theme.ink)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Also painted directly: the background tint alone can come out translucent.
+        .background(state.isRunning ? Color(categoryHue: state.hue) : Theme.card)
     }
 }
 
